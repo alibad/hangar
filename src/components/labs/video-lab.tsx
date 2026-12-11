@@ -204,7 +204,8 @@ export default function VideoLab({ lab }: LabComponentProps) {
         return toResult(job);
       }}
       renderOutput={(r) => (r.output ? <VideoResult job={r.output} /> : null)}
-      below={<QueueAndFit jobs={jobs} fit={fit} reload={() => void Promise.all([loadJobs(), loadFit()])} />}
+      below={<Clips jobs={jobs} fit={fit} reload={() => void Promise.all([loadJobs(), loadFit()])} />}
+      rail={<WillItFit fit={fit} reload={() => void Promise.all([loadJobs(), loadFit()])} />}
     />
   );
 }
@@ -505,7 +506,8 @@ const FINISHED = new Set(["done", "failed", "cancelled"]);
 
 const ORIGIN: Record<string, string> = { forge: "Video Forge", lab: "Lab", mcp: "MCP", bench: "Bench", montage: "Montage" };
 
-function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null; reload: () => void }) {
+/** The queue and the latest clips — under the form, in the page's main column. */
+function Clips({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null; reload: () => void }) {
   const [open, setOpen] = useState<VideoJob | null>(null);
   const [all, setAll] = useState(false);
   // What is still to come, always; of what is finished, only the latest few.
@@ -513,13 +515,11 @@ function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null;
   const finished = jobs.filter((j) => FINISHED.has(j.status));
   const recent = finished.slice(0, QUEUE_ON_PAGE);
   const made = finished.filter((j) => j.status === "done").length;
-  const localModels = useMemo(() => fit?.models.filter((m) => m.spec.local && m.available) ?? [], [fit]);
   const remove = async (j: VideoJob) => {
     await fetch(`/api/video/jobs/${j.id}?remove=1`, { method: "DELETE" });
     reload();
   };
   return (
-    <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
       <section className="min-w-0 rounded-2xl border border-gray-800 bg-gray-900/40 p-4">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="text-sm font-medium text-gray-200">Clips</h2>
@@ -541,7 +541,7 @@ function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null;
               <ActiveCard key={j.id} job={j} fit={fit} reload={reload} />
             ))}
             {recent.length > 0 && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              <div className="video-clip-grid grid gap-3">
                 {recent.map((j) => (
                   <ClipCard key={j.id} job={j} onOpen={() => setOpen(j)} onRemove={() => void remove(j)} />
                 ))}
@@ -560,8 +560,14 @@ function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null;
           {open && <VideoResult job={open} />}
         </Dialog>
       </section>
+  );
+}
 
-      <section className="rounded-2xl border border-gray-800 bg-gray-900/40">
+/** What each local model needs against what is free now — beside the model list it describes. */
+function WillItFit({ fit, reload }: { fit: Fit | null; reload: () => void }) {
+  const localModels = useMemo(() => fit?.models.filter((m) => m.spec.local && m.available) ?? [], [fit]);
+  return (
+      <section className="video-fit-panel tool-panel">
         <h2 className="border-b border-gray-800 px-4 py-2.5 text-sm font-medium text-gray-200">
           Will it fit right now?
           {fit && (
@@ -576,14 +582,14 @@ function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null;
         ) : (
           <ul className="divide-y divide-gray-800/70">
             {!fit.comfyUp && (
-              <li className="flex items-center gap-3 px-4 py-2.5 text-xs text-amber-300">
+              <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-xs text-amber-300">
                 ComfyUI isn&apos;t running — it runs every local video model.
                 <ServiceControl id="comfyui" up={false} probe={async () => (await fetch("/api/video/models").then((r) => r.json())).comfyUp} showLogs={false} />
               </li>
             )}
             {localModels.map((m) => (
               <li key={m.spec.id} className="space-y-1.5 px-4 py-2.5">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                   <span className={`size-2 shrink-0 rounded-full ${m.installed === false ? "bg-gray-600" : m.fit?.ok ? "bg-emerald-400" : "bg-amber-400"}`} aria-hidden="true" />
                   <span className="text-gray-200">{m.spec.label}</span>
                   <span className="ml-auto text-[11px] text-gray-500">
@@ -606,7 +612,6 @@ function QueueAndFit({ jobs, fit, reload }: { jobs: VideoJob[]; fit: Fit | null;
           </ul>
         )}
       </section>
-    </div>
   );
 }
 
