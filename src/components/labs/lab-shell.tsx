@@ -44,6 +44,7 @@ export default function LabShell<T>({
   renderOutput,
   toolbar,
   below,
+  rail,
   browse = false,
 }: {
   lab: LabDefinition;
@@ -60,10 +61,16 @@ export default function LabShell<T>({
    */
   toolbar?: ReactNode;
   /**
-   * Optional panel between the results and the runs record — for Labs whose
-   * runs outlive the request, like the Video Lab's queue.
+   * Optional panel under the input (and results), in the main column beside
+   * the model rail — for Labs whose runs outlive the request, like the Video
+   * Lab's clips. In `browse` mode it is the whole page under the header.
    */
   below?: ReactNode;
+  /**
+   * Optional panel under the model list, in the same side rail — for status
+   * that is about the models, like the Video Lab's "will it fit right now".
+   */
+  rail?: ReactNode;
   /**
    * Looking back instead of making: only the header, the toolbar and `below`
    * show — the 3D Lab's library replaces the models, input and results.
@@ -206,8 +213,9 @@ export default function LabShell<T>({
 
       {!browse && (
         <>
-        <div className={`lab-workbench${slots.length ? " has-results" : ""}`} data-output={lab.output}>
-        {/* ── models on this host ── */}
+        <div className={`lab-workbench${slots.length ? " has-results" : ""}${below ? " has-below" : ""}`} data-output={lab.output}>
+        {/* ── models on this host, and anything else about them, in one rail ── */}
+        <aside className="lab-rail">
         <section className="lab-model-panel tool-panel">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 px-4 py-2.5">
             <h2 className="text-sm font-medium text-gray-200">Model & runtime</h2>
@@ -252,6 +260,8 @@ export default function LabShell<T>({
             </ul>
           )}
         </section>
+        {rail}
+        </aside>
 
         {/* ── input + run ── */}
         <section className="lab-input-panel tool-panel space-y-4 p-5">
@@ -307,11 +317,15 @@ export default function LabShell<T>({
             ))}
           </section>
         )}
+
+        {/* Under the input, not under the whole page, so it fills the space the
+            form leaves beside the model rail instead of starting below it. */}
+        {below && <div className="lab-below">{below}</div>}
         </div>
         </>
       )}
 
-      {below}
+      {browse && below}
 
       <Dialog open={panel === "runs"} onClose={() => setPanel(null)} title={`Recent runs — ${lab.label}`} subtitle="Every run is kept, with its model, seed and numbers." size="xl">
         <RecentRuns lab={lab.id} refreshKey={runsVersion} limit={40} bare />
@@ -368,7 +382,7 @@ function ModelRow({
       <ModelFootprint footprint={m.footprint} local />
       <span
         className={`rounded px-1.5 py-0.5 text-[10px] ${m.license ? "bg-gray-800/70 text-gray-300" : "bg-amber-500/10 text-amber-300"}`}
-        title={m.license ? "Weights licence, per the model card" : "No licence declared in config/model-meta.json"}
+        title={m.license ? `Weights licence, per the model card: ${m.license}` : "No licence declared in config/model-meta.json"}
       >
         {m.license ?? "licence not declared"}
       </span>
