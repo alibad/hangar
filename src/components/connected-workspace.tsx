@@ -7,6 +7,7 @@ import ProjectInsights from "./project-insights";
 import ProjectActivity from "./project-activity";
 import ActivityBoard, { prefetchBoard, type BoardFocus } from "./activity-board";
 import { JobDetail, JobsList, JobTop, jobRunning, type HangarJob } from "./hangar-jobs";
+import AutopilotPanel from "./autopilot-panel";
 import SessionPane, { SessionPaneTop, type SessionPick } from "./session-pane";
 import type { BoardData } from "@/lib/project-activity";
 import ProjectArchitecture from "./project-architecture";
@@ -48,7 +49,7 @@ type Model = { id: string; target: string; provider: string; mode: string; statu
 type Machine = { id: string; name: string; port?: number; sshAlias?: string; tailnet?: string };
 type MachineStatus = { machine: string; name: string; atlas: boolean; platform: string; observedAt: string; error?: string; memory?: { kind: string; vramTotalGb?: number; ramTotalGb?: number } };
 type View = "world" | "projects" | "sessions" | "machines" | "models";
-type SessionsTab = "stepback" | "activity" | "history" | "jobs";
+type SessionsTab = "stepback" | "activity" | "history" | "jobs" | "autopilot";
 export const WORLD_TABS = new Set<string>(["world", "projects", "sessions", "machines", "models"]);
 const running = jobRunning;
 /** The side panel's width as a share of the workspace; the CSS floor keeps it at least as wide as its content needs. */
@@ -133,7 +134,9 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   // Sessions shows one thing at a time: who changed what, the session list, Hangar's own jobs. It opens on the session
   // list, the quickest to show, while who changed what (seconds to read when cold) loads behind it. Starting a task
   // opens it on Hangar jobs instead (`enterTab`).
-  const [sessionsTab, setSessionsTab] = useState<SessionsTab>("history");
+  const [selectedSessionsTab, setSessionsTab] = useState<SessionsTab>("history");
+  const sessionsTab = machine !== "local" && selectedSessionsTab === "autopilot" ? "history" : selectedSessionsTab;
+  const [autopilotAttention, setAutopilotAttention] = useState(0);
   // Back from PlanQuest after allowing work records: Step back asked, so Sessions opens on it.
   const enterTab = useRef<SessionsTab>(typeof window !== "undefined" && window.location.hash === "#sessions" && new URLSearchParams(window.location.search).has("planquest") ? "stepback" : "history");
   const onSessions = active && view === "sessions";
@@ -596,7 +599,9 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
           <button aria-pressed={sessionsTab === "activity"} onClick={() => setSessionsTab("activity")}><GitCommitHorizontal size={15} />Who changed what</button>
           <button aria-pressed={sessionsTab === "history"} onClick={() => setSessionsTab("history")}><Terminal size={15} />Sessions{library && <small>{library.sessions.filter(s => !s.archived && !s.probe).length}</small>}</button>
           <button aria-pressed={sessionsTab === "jobs"} onClick={() => setSessionsTab("jobs")}><Activity size={15} />Hangar jobs{jobs.some(job => running(job) || job.state === "unobserved") && <small className="is-live">{jobs.filter(job => running(job) || job.state === "unobserved").length} running</small>}</button>
+          {machine === "local" && <button aria-pressed={sessionsTab === "autopilot"} onClick={() => setSessionsTab("autopilot")}><Play size={15} />Autopilot{autopilotAttention > 0 && <small className="is-live">{autopilotAttention} {autopilotAttention === 1 ? "decision" : "decisions"}</small>}</button>}
         </nav>
+        {active && machine === "local" && <AutopilotPanel visible={sessionsTab === "autopilot"} onAttention={setAutopilotAttention} />}
         {sessionsTab === "activity" && <div className={`cw-split ${sessionPick ? "has-pane" : ""}`}>
           <div className="cw-sessions-pane"><ActivityBoard key={`activity-${machine}`} machine={machine} onOpenProject={openProject} picked={sessionPick} onPick={setSessionPick} onLoad={setBoard} /></div>
           {sessionPick && <SidePane className="cw-session-pane" label={sessionPick.session ? "Session details" : "Commit details"} width={paneWidth} onWidth={setPaneWidth}

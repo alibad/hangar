@@ -1,0 +1,38 @@
+# Hangar autopilot pilot
+
+Open **Sessions → Autopilot** on the local console. Each configured workflow shows its task and disposable checkout. **Run** queues it once. A successful local verification leaves a receipt in run history. An interrupted worker, invalidated checkout, or final verification failure leaves a decision in the inbox. Acknowledging a decision clears its badge and keeps the run and its evidence.
+
+## Configure a disposable checkout
+
+Use a signed-in Codex CLI and a local Hangar engine on macOS or Linux. Under the private engine data directory, create an independent, clean Git repository at `autopilot-repos/greeting`. Commit the initial files locally. The pilot accepts one active run at a time and requires a single worktree with no remote.
+
+Place `autopilot-workflows.json` in the engine data directory, which defaults to `var/engine`. The engine reads the file on each submission. Update the absolute interpreter path for your machine. Keep the verifier outside the list of editable files and make it exit nonzero when the intended result is absent.
+
+```json
+[
+  {
+    "id": "greeting",
+    "title": "Update the greeting",
+    "repo": "greeting",
+    "task": "Set greeting.txt to exactly Hello from Hangar.",
+    "editable": ["greeting.txt"],
+    "verify": ["/usr/bin/python3", "verify.py"],
+    "repair": true
+  }
+]
+```
+
+The coding step uses Codex's workspace-write sandbox. The locally configured verification argv runs directly on the same machine. Use a trusted verifier. With repair enabled, a normal verifier failure can trigger one additional coding attempt. The result binds to the base commit and current checkout fingerprint. New, staged, or out-of-scope file changes require inspection. The pilot leaves the resulting diff in the checkout.
+
+A detached worker holds the execution lock while the local engine restarts. If the worker itself exits without a receipt, Hangar waits until the lock is released and creates one decision. Acknowledgment records that you saw the decision. Inspect the checkout and submit a new run after restoring it to an appropriate clean baseline.
+
+## Verify locally
+
+From the Hangar root, run the restart check with Python 3.10 or newer.
+
+```sh
+python3 engine/check_autopilot.py
+python3 engine/check_autopilot.py --live
+```
+
+The first command uses a deterministic agent fixture. The second uses signed-in Codex for the disposable change. Both print the private evidence directory. The test kills and restarts an isolated HTTP engine while the verifier is in progress, repeats the submission to check that the ID is reused, and checks that success creates zero decisions. It then verifies that a final failed check creates exactly one decision and that the receipt and inbox survive another restart. The fixture also changes an editable file during verification to prove that a stale receipt is rejected.

@@ -135,6 +135,12 @@ def make_handler(state, port):
                     if job.get("session"):
                         job["opensIn"] = desktop_sessions.opens_in(job["provider"], job["session"])
                 return self._send(200, data)
+            if path == "/api/autopilot":
+                from . import autopilot
+                try:
+                    return self._send(200, autopilot.snapshot())
+                except ValueError as error:
+                    return self._send(400, {"error": str(error)})
             if path == "/api/agents":
                 from . import agents
                 return self._send(200, agents.status())
@@ -297,6 +303,16 @@ def make_handler(state, port):
                     raise ValueError("Choose start or stop.")
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/autopilot":
+                from . import autopilot
+                try:
+                    if body.get("action") == "start":
+                        return self._send(202, autopilot.submit(body))
+                    if body.get("action") == "acknowledge":
+                        return self._send(200, autopilot.acknowledge(body.get("id")))
+                    raise ValueError("Choose an autopilot action.")
+                except (ValueError, OSError) as error:
+                    return self._send(400, {"error": str(error)})
             if path == "/api/sessions/resume":
                 from . import session_index
                 try:
@@ -554,6 +570,8 @@ def serve(port=7789, open_browser=False, log=False):
     except OSError:
         raise SystemExit(f"Port {port} is in use by another program. Start Hangar on another one: python engine/main.py serve --port PORT")
     print(f"hangar: {url}  (Ctrl+C to stop)")
+    from . import autopilot
+    autopilot.supervise()
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

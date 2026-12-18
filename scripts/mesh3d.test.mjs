@@ -192,13 +192,9 @@ test("glbName is a safe, descriptive file name", () => {
 test("every host service that serves 3d has a resource workload, a start command and model-meta", () => {
   const policy = read("config/resource-policy.json");
   const meta = read("config/model-meta.json");
-  // The real command list is per machine and gitignored; a fresh clone checks the template, which lists the same services.
-  let commands;
-  try {
-    commands = read("scripts/service-commands.json");
-  } catch {
-    commands = read("scripts/service-commands.example.json");
-  }
+  // Validate the shipped commands against every host profile. Each machine's
+  // private command list only needs the services it actually runs.
+  const commands = read("scripts/service-commands.example.json");
   for (const host of ["betenshi", "b5"]) {
     let profile;
     try {
