@@ -22,6 +22,16 @@ Place `autopilot-workflows.json` in the engine data directory, which defaults to
 ]
 ```
 
+Start `greeting.txt` with `Hello` followed by one final newline, save the following as `verify.py` in the root of the disposable repository, and commit both files before pressing **Run**.
+
+```python
+from pathlib import Path
+
+expected = b"Hello from Hangar\n"
+if Path("greeting.txt").read_bytes() != expected:
+    raise SystemExit("greeting.txt must contain Hello from Hangar followed by one newline")
+```
+
 The coding step uses Codex's workspace-write sandbox. The locally configured verification argv runs directly on the same machine. Use a trusted verifier. With repair enabled, a normal verifier failure can trigger one additional coding attempt. The result binds to the base commit and current checkout fingerprint. New, staged, or out-of-scope file changes require inspection. The pilot leaves the resulting diff in the checkout.
 
 A detached worker holds the execution lock while the local engine restarts. If the worker itself exits without a receipt, Hangar waits until the lock is released and creates one decision. Acknowledgment records that you saw the decision. Inspect the checkout and submit a new run after restoring it to an appropriate clean baseline.
