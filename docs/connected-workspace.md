@@ -135,6 +135,10 @@ verification on the intended machines. Fixtures do not substitute for those chec
 
 ## Session organization
 
+[Autopilot](autopilot-pilot.md) runs tasks in isolated worktrees. Verified results
+stay in run history, and only tasks that need your input appear in the decision
+inbox.
+
 Sessions includes an archive review queue (seven idle days by default), unread
 priority when Codex exposes a receipt, seven-day snoozing and reversible archives.
 Nothing is archived on a timer. Missing read state stays unknown. Pinned sessions

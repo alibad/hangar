@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Play } from "lucide-react";
+import AutopilotTaskForm, { type AutopilotProject, type ProjectTask } from "./autopilot-task-form";
 
 type Workflow = { id: string; title: string; repo: string; task: string };
 type Receipt = { exitCode: number; fingerprint: string; files: string[]; output: string };
 type Run = {
   id: string; title: string; state: keyof typeof STATES; head: string; attempts: number;
   receipt: Receipt | null; decision: string | null; acknowledged: string | null;
+  project?: string; verifier?: string; worktree?: string | null;
 };
-type Snapshot = { workflows: Workflow[]; runs: Run[]; inbox: string[]; supported: boolean };
+type Snapshot = { workflows: Workflow[]; projects?: AutopilotProject[]; runs: Run[]; inbox: string[]; supported: boolean };
 
 const STATES = {
   queued: "Queued", coding: "Implementing", verifying: "Verifying", repairing: "Repairing",
@@ -32,7 +34,7 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
-  const pending = useRef<{ workflow: string; id: string } | null>(null);
+  const pending = useRef<{ key: string; id: string } | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -61,31 +63,39 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
     try {
       await request(body);
       pending.current = null;
-      const next = await request<Snapshot>();
-      setData(next);
-      onAttention(next.inbox.length);
+      try {
+        const next = await request<Snapshot>();
+        setData(next);
+        onAttention(next.inbox.length);
+      } catch {
+        // The request succeeded. The regular refresh will read its receipt.
+      }
+      return true;
     } catch (error) {
       setActionError((error as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  function start(workflow: string) {
-    if (pending.current?.workflow !== workflow) {
-      pending.current = { workflow, id: crypto.randomUUID().replaceAll("-", "") };
+  function start(body: { action: "start"; workflow: string } | ({ action: "start-project" } & ProjectTask)) {
+    const key = JSON.stringify(body);
+    if (pending.current?.key !== key) {
+      pending.current = { key, id: crypto.randomUUID().replaceAll("-", "") };
     }
-    void act({ action: "start", workflow, request: pending.current.id });
+    return act({ ...body, request: pending.current.id });
   }
 
-  const active = data?.runs.some(run => run.state !== "verified" && run.state !== "decision");
+  const active = data?.runs.some(run => run.state !== "verified" && run.state !== "decision") ?? false;
+  const projects = data?.projects ?? [];
   const inbox = data?.runs.filter(run => data.inbox.includes(run.id)) ?? [];
 
   return (
     <section hidden={!visible} aria-label="Autopilot" className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6">
       <header>
         <h2 className="text-xl font-semibold">Autopilot</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Run a configured task in a disposable checkout. Only decisions appear in the inbox.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Only decisions appear in the inbox. Verified results stay in run history.</p>
       </header>
       {loadError && <p className="text-sm text-muted-foreground">{loadError}</p>}
       {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
@@ -104,11 +114,14 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
           </div>
         ))}
       </section>
-      <section aria-label="Configured workflows" className="space-y-3">
+      {projects.length > 0 && <AutopilotTaskForm projects={projects} busy={busy || active}
+        onStart={task => start({ action: "start-project", ...task })} />}
+      {data?.supported && !projects.length && (
+        <p className="text-sm text-muted-foreground">Approve a local verifier in autopilot-projects.json to start a project task.</p>
+      )}
+      {data && (data.workflows.length > 0 || !data.supported) && <section aria-label="Configured workflows" className="space-y-3">
         <h3 className="font-semibold">Configured workflows</h3>
-        {data && !data.workflows.length && <p className="text-sm text-muted-foreground">{data.supported
-          ? "Add an autopilot-workflows.json file in this machine’s Hangar engine data directory to enable the pilot."
-          : "The pilot runs on macOS and Linux."}</p>}
+        {!data.supported && <p className="text-sm text-muted-foreground">Autopilot runs on macOS and Linux.</p>}
         {data?.workflows.map(workflow => (
           <div key={workflow.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="min-w-0 flex-1">
@@ -116,20 +129,24 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
               <p className="mt-1 break-words text-sm text-muted-foreground">{workflow.task}</p>
               <p className="mt-1 text-xs text-muted-foreground">{workflow.repo} · Codex</p>
             </div>
-            <button type="button" aria-label={`Run ${workflow.title}`} disabled={busy || active} onClick={() => start(workflow.id)}
+            <button type="button" aria-label={`Run ${workflow.title}`} disabled={busy || active} onClick={() => void start({ action: "start", workflow: workflow.id })}
               className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
               <Play size={15} aria-hidden="true" />Run
             </button>
           </div>
         ))}
-      </section>
+      </section>}
       <section aria-label="Run history" className="space-y-3">
         <h3 className="font-semibold">Run history</h3>
         {data && !data.runs.length && <p className="text-sm text-muted-foreground">No runs yet.</p>}
         {data?.runs.map(run => (
           <article key={run.id} className="space-y-2 rounded-xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-medium">{run.title}</h4><span className="text-sm">{STATES[run.state]}</span></div>
-            <p className="text-xs text-muted-foreground">Base {run.head.slice(0, 8)} · {run.attempts} {run.attempts === 1 ? "attempt" : "attempts"}</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="break-words font-medium">{run.title}</h4>
+              <span className="text-sm">{run.state === "coding" && !run.attempts ? "Preparing worktree" : STATES[run.state]}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{run.project && `${run.project} · `}{run.verifier && `${run.verifier} · `}Base {run.head.slice(0, 8)} · {run.attempts} {run.attempts === 1 ? "attempt" : "attempts"}</p>
+            {run.worktree && <p className="break-all text-xs text-muted-foreground">Worktree <code>{run.worktree}</code></p>}
             {run.decision && <p className="text-sm text-muted-foreground">{run.decision}{run.acknowledged ? " Acknowledged." : ""}</p>}
             {run.receipt && <details className="text-sm">
               <summary className="cursor-pointer">Verification receipt · exit {run.receipt.exitCode}</summary>

@@ -7,6 +7,7 @@ only ever resolved from a repo id and site index through this machine's overlay,
 import json
 import mimetypes
 import os
+import subprocess
 import time
 import sys
 import threading
@@ -136,10 +137,14 @@ def make_handler(state, port):
                         job["opensIn"] = desktop_sessions.opens_in(job["provider"], job["session"])
                 return self._send(200, data)
             if path == "/api/autopilot":
-                from . import autopilot
+                from . import autopilot, autopilot_projects
                 try:
-                    return self._send(200, autopilot.snapshot())
-                except ValueError as error:
+                    doc, overlay = state.doc or state.load(), scanner.overlay()
+                    project = (parse_qs(url.query).get("project") or [None])[0]
+                    if project is not None:
+                        return self._send(200, autopilot_projects.file_options(doc, overlay, project))
+                    return self._send(200, autopilot.snapshot(doc, overlay))
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
                     return self._send(400, {"error": str(error)})
             if path == "/api/agents":
                 from . import agents
@@ -308,10 +313,12 @@ def make_handler(state, port):
                 try:
                     if body.get("action") == "start":
                         return self._send(202, autopilot.submit(body))
+                    if body.get("action") == "start-project":
+                        return self._send(202, autopilot.submit(body, state.doc or state.load(), scanner.overlay()))
                     if body.get("action") == "acknowledge":
                         return self._send(200, autopilot.acknowledge(body.get("id")))
                     raise ValueError("Choose an autopilot action.")
-                except (ValueError, OSError) as error:
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
                     return self._send(400, {"error": str(error)})
             if path == "/api/sessions/resume":
                 from . import session_index

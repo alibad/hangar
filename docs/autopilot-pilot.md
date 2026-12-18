@@ -1,6 +1,25 @@
 # Hangar autopilot pilot
 
-Open **Sessions → Autopilot** on the local console. Each configured workflow shows its task and disposable checkout. **Run** queues it once. A successful local verification leaves a receipt in run history. An interrupted worker, invalidated checkout, or final verification failure leaves a decision in the inbox. Acknowledging a decision clears its badge and keeps the run and its evidence.
+Open **Sessions → Autopilot** on the local console. A successful local verification leaves a receipt in run history. An interrupted worker, invalidated checkout, or final verification failure leaves a decision in the inbox. Acknowledging a decision clears its badge and keeps the run and its evidence.
+
+## Start a project task
+
+Choose a project and its verifier under **Start a project task**. Describe the change, select the committed files Codex may edit, and press **Start in worktree**. The worktree starts from the displayed commit and has private Git metadata. Find its path and verification receipt in run history. Use **Reload project files** if the project's HEAD moves while you compose.
+
+Each project needs a verifier approved on this machine. Store approved commands in `autopilot-projects.json` in the private engine data directory. Use the project ID from the local `/api/atlas` response as the key and give each verifier a title and an absolute executable. Commands run locally in the worktree. Some verifiers execute project code, so approve commands for projects you trust.
+
+```json
+{
+  "project-id": [
+    {
+      "id": "patch-check",
+      "title": "Git whitespace check",
+      "verify": ["/usr/bin/git", "diff", "--check", "HEAD", "--"],
+      "repair": false
+    }
+  ]
+}
+```
 
 ## Configure a disposable checkout
 

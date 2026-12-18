@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -75,6 +76,59 @@ def prepare(data, live):
     return env
 
 
+def prepare_project(data, env):
+    root = data / "project-source"
+    source = root / "real-task"
+    source.mkdir(parents=True)
+    (source / "greeting.txt").write_text("Hello\n")
+    (source / "verify.py").write_text(VERIFIER)
+    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Hangar Pilot",
+           "-c", "user.email=pilot@example.invalid", "-c", "commit.gpgsign=false"]
+    for argv in (["init", "-q"], ["add", "."], ["commit", "-qm", "Prepare project task"]):
+        subprocess.run([*git, *argv], cwd=source, check=True)
+    (source / "greeting.txt").write_text("Unsaved local edit\n")
+    (data / "roots.json").write_text(json.dumps({"roots": {"PILOT": str(root)}, "canonical": ["PILOT"]}))
+    subprocess.run([sys.executable, str(ENGINE / "main.py"), "scan", "--local"],
+                   env=env, stdout=subprocess.DEVNULL, check=True)
+    return source
+
+
+def check_project(data, port, source):
+    project = next(row for row in request(port, "/api/atlas")["repos"] if row["name"] == source.name)
+    ident = project["id"]
+    approved = [{"id": "greeting", "title": "Check greeting",
+                 "verify": [sys.executable, "verify.py", "-", "Hello from Hangar"]}]
+    (data / "autopilot-projects.json").write_text(json.dumps({ident: approved}))
+    original = request(port)
+    assert original["projects"][0]["id"] == ident
+    files = request(port, f"/api/autopilot?project={urllib.parse.quote(ident, safe='')}")
+    assert files["files"] == ["greeting.txt", "verify.py"]
+    run_id = uuid.uuid4().hex
+    body = {"action": "start-project", "request": run_id, "project": ident, "verifier": "greeting",
+            "editable": ["greeting.txt"], "base": files["base"], "task": "Update greeting.txt to Hello from Hangar"}
+    for invalid in ({"base": "0" * 40}, {"verifier": "unapproved"}, {"editable": ["../greeting.txt"]}):
+        try:
+            request(port, payload={**body, **invalid})
+        except urllib.error.HTTPError as error:
+            assert error.code == 400
+            error.close()
+        else:
+            raise AssertionError(f"Accepted an invalid project request: {invalid}")
+    assert request(port, payload=body)["id"] == run_id
+    assert request(port, payload=body)["id"] == run_id
+    result = eventually(lambda: find_run(port, run_id, "verified"), seconds=220)
+    worktree = Path(result["worktree"])
+    assert result["head"] == files["base"] and result["attempts"] == 1
+    assert result["receipt"]["exitCode"] == 0 and result["receipt"]["files"] == ["greeting.txt"]
+    assert (worktree / "greeting.txt").read_text() == "Hello from Hangar\n"
+    assert worktree == data / "autopilot-worktrees" / run_id / "checkout"
+    assert (worktree / ".git").is_file()
+    assert (source / "greeting.txt").read_text() == "Unsaved local edit\n"
+    assert subprocess.check_output(["git", "worktree", "list"], cwd=source, text=True).count("\n") == 1
+    assert request(port)["inbox"] == original["inbox"]
+    print("Project task used a private linked worktree and the approved verifier. Unsaved source edits stayed in place.", flush=True)
+
+
 def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -132,6 +186,7 @@ def check(data, env, port, live):
         assert request(port, payload=body)["id"] == ident
         return ident, body
 
+    source = prepare_project(data, env)
     try:
         first = start()
         ident, submission = queue("verified")
@@ -182,6 +237,7 @@ def check(data, env, port, live):
                  "verified": verified, "decision": exception, "inbox": request(port)["inbox"]}
         (data / "proof.json").write_text(json.dumps(proof, indent=2) + "\n")
         print(f"Receipts and decision persisted after another restart. Evidence: {data / 'proof.json'}", flush=True)
+        check_project(data, port, source)
     finally:
         for process in processes:
             if process.poll() is None:

@@ -8,9 +8,14 @@ async function autopilot(request: Request) {
   if (denied) return denied;
   try {
     const body = request.method === "POST" ? await request.text() : undefined;
-    if (body && body.length > 2048) return Response.json({ error: "Request is too large." }, { status: 413 });
+    if (body && new TextEncoder().encode(body).length > 32768) {
+      return Response.json({ error: "Request is too large." }, { status: 413 });
+    }
     const base = await atlasBase();
-    const response = await fetch(`${base}/api/autopilot`, {
+    const target = new URL(`${base}/api/autopilot`);
+    const project = new URL(request.url).searchParams.get("project");
+    if (request.method === "GET" && project) target.searchParams.set("project", project);
+    const response = await fetch(target, {
       method: request.method, body, cache: "no-store", redirect: "error",
       headers: { "Content-Type": "application/json", "X-Hangar": "1" },
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
