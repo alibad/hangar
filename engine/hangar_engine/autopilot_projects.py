@@ -10,13 +10,16 @@ SHA = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 WORKFLOWS = ".github/workflows/"
 
 
-def git(folder, *args, timeout=10, stdin=None):
+def git(folder, *args, timeout=10, stdin=None, index=None):
+    env = config.child_env(agent=True, extra={
+        "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    })
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     return subprocess.check_output(
         ["git", "-c", "core.hooksPath=/dev/null", "-C", str(folder), *args],
         input=stdin, stderr=subprocess.DEVNULL, timeout=timeout,
-        env=config.child_env(agent=True, extra={
-            "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-        }),
+        env=env,
     )
 
 

@@ -84,7 +84,7 @@ def prepare_project(data, env):
     (source / "verify.py").write_text(VERIFIER)
     git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Hangar Pilot",
            "-c", "user.email=pilot@example.invalid", "-c", "commit.gpgsign=false"]
-    for argv in (["init", "-q"], ["add", "."], ["commit", "-qm", "Prepare project task"]):
+    for argv in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "Prepare project task"]):
         subprocess.run([*git, *argv], cwd=source, check=True)
     (source / "greeting.txt").write_text("Unsaved local edit\n")
     (data / "roots.json").write_text(json.dumps({"roots": {"PILOT": str(root)}, "canonical": ["PILOT"]}))
@@ -127,6 +127,56 @@ def check_project(data, port, source):
     assert subprocess.check_output(["git", "worktree", "list"], cwd=source, text=True).count("\n") == 1
     assert request(port)["inbox"] == original["inbox"]
     print("Project task used a private linked worktree and the approved verifier. Unsaved source edits stayed in place.", flush=True)
+    check_patch_review(port, run_id, source, worktree)
+
+
+def check_patch_review(port, run_id, source, worktree):
+    review_request = {"action": "review-patch", "id": run_id}
+
+    def blocked(payload, message):
+        try:
+            request(port, payload=payload)
+        except urllib.error.HTTPError as error:
+            with error:
+                assert error.code == 400 and message in json.load(error)["error"]
+        else:
+            raise AssertionError("The request should have been blocked.")
+
+    patch = request(port, payload=review_request)
+    assert patch["status"] == "blocked" and "overlaps" in patch["message"]
+    assert patch["files"] == ["greeting.txt"] and "+Hello from Hangar" in patch["diff"]
+    apply = {"action": "apply-patch", "id": run_id, "fingerprint": patch["fingerprint"], "targetHead": patch["targetHead"]}
+    blocked(apply, "overlaps")
+    assert (source / "greeting.txt").read_text() == "Unsaved local edit\n"
+    (source / "greeting.txt").write_text("Hello\n")
+
+    subprocess.run(["git", "switch", "-qc", "other"], cwd=source, check=True)
+    assert "main branch" in request(port, payload=review_request)["message"]
+    subprocess.run(["git", "switch", "-q", "main"], cwd=source, check=True)
+    (worktree / "greeting.txt").write_text("Edited after verification\n")
+    blocked(review_request, "changed after verification")
+    blocked(apply, "changed after verification")
+    (worktree / "greeting.txt").write_text("Hello from Hangar\n")
+
+    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Hangar Pilot",
+           "-c", "user.email=pilot@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "commit", "--allow-empty", "-qm", "Main advanced"], cwd=source, check=True)
+    blocked(apply, "since you opened this review")
+    next_review = request(port, payload=review_request)
+    assert next_review["status"] == "ready" and next_review["targetHead"] != patch["targetHead"]
+    apply["targetHead"] = next_review["targetHead"]
+    blocked({**apply, "fingerprint": "stale"}, "since you opened this review")
+
+    (source / "note.txt").write_text("Unrelated staged change\n")
+    subprocess.run([*git, "add", "note.txt"], cwd=source, check=True)
+    index_before = subprocess.check_output([*git, "diff", "--cached", "--binary"], cwd=source)
+    assert request(port, payload=apply)["status"] == "applied"
+    assert request(port, payload=apply)["status"] == "present"
+    assert request(port, payload=review_request)["status"] == "present"
+    assert (source / "greeting.txt").read_text() == "Hello from Hangar\n"
+    assert subprocess.check_output([*git, "diff", "--cached", "--binary"], cwd=source) == index_before
+    assert subprocess.check_output([*git, "rev-parse", "HEAD"], cwd=source, text=True).strip() == apply["targetHead"]
+    print("Reviewed and applied the verified patch once. Stale targets and overlapping edits were blocked, and unrelated staging was preserved.", flush=True)
 
 
 def free_port():

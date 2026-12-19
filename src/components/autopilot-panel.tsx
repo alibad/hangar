@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Play } from "lucide-react";
+import AutopilotPatchReview from "./autopilot-patch-review";
 import AutopilotTaskForm, { type AutopilotProject, type ProjectTask } from "./autopilot-task-form";
 
 type Workflow = { id: string; title: string; repo: string; task: string };
@@ -9,7 +10,7 @@ type Receipt = { exitCode: number; fingerprint: string; files: string[]; output:
 type Run = {
   id: string; title: string; state: keyof typeof STATES; head: string; attempts: number;
   receipt: Receipt | null; decision: string | null; acknowledged: string | null;
-  project?: string; verifier?: string; worktree?: string | null;
+  project?: string; verifier?: string; worktree?: string | null; hasPatch?: boolean;
 };
 type Snapshot = { workflows: Workflow[]; projects?: AutopilotProject[]; runs: Run[]; inbox: string[]; supported: boolean };
 
@@ -146,13 +147,15 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
               <span className="text-sm">{run.state === "coding" && !run.attempts ? "Preparing worktree" : STATES[run.state]}</span>
             </div>
             <p className="text-xs text-muted-foreground">{run.project && `${run.project} · `}{run.verifier && `${run.verifier} · `}Base {run.head.slice(0, 8)} · {run.attempts} {run.attempts === 1 ? "attempt" : "attempts"}</p>
-            {run.worktree && <p className="break-all text-xs text-muted-foreground">Worktree <code>{run.worktree}</code></p>}
+            {run.worktree && !run.hasPatch && <p className="break-all text-xs text-muted-foreground">Worktree <code>{run.worktree}</code></p>}
+            {run.hasPatch && <AutopilotPatchReview id={run.id} request={request} />}
             {run.decision && <p className="text-sm text-muted-foreground">{run.decision}{run.acknowledged ? " Acknowledged." : ""}</p>}
             {run.receipt && <details className="text-sm">
               <summary className="cursor-pointer">Verification receipt · exit {run.receipt.exitCode}</summary>
               <div className="mt-2 space-y-2 break-words text-xs text-muted-foreground">
                 <p>Checkout fingerprint {run.receipt.fingerprint}</p>
                 <p>{run.receipt.files.length ? run.receipt.files.join(", ") : "No tracked file changes."}</p>
+                {run.hasPatch && run.worktree && <p>Worktree <code>{run.worktree}</code></p>}
                 {run.receipt.output && <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2">{run.receipt.output}</pre>}
               </div>
             </details>}

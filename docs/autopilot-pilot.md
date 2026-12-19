@@ -4,9 +4,9 @@ Open **Sessions → Autopilot** on the local console. A successful local verific
 
 ## Start a project task
 
-Choose a project and its verifier under **Start a project task**. Describe the change, select the committed files Codex may edit, and press **Start in worktree**. The worktree starts from the displayed commit and has private Git metadata. Find its path and verification receipt in run history. Use **Reload project files** if the project's HEAD moves while you compose.
+Choose a project and its verifier under **Start a project task**. Describe the change, select the committed files Codex may edit, and press **Start in worktree**. The worktree starts from the displayed commit and has private Git metadata. Find the verification receipt in run history. Use **Reload project files** if the project's HEAD moves while you compose.
 
-To review the patch, copy the worktree path from run history and run `git -C "<worktree-path>" diff HEAD --`. Verified changes stay in the worktree until they are applied.
+In run history, open **Review diff** on a verified project run. After inspecting the diff, choose **Apply to main** to put the patch in the project's local main checkout as unstaged edits. If main changes the same files or has overlapping local edits, Hangar shows what needs attention in the review.
 
 Each project needs a verifier approved on this machine. Store approved commands in `autopilot-projects.json` in the private engine data directory. Use the project ID from the local `/api/atlas` response as the key and give each verifier a title and an absolute executable. Commands run locally in the worktree. Some verifiers execute project code, so approve commands for projects you trust.
 

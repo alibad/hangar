@@ -137,7 +137,7 @@ verification on the intended machines. Fixtures do not substitute for those chec
 
 [Autopilot](autopilot-pilot.md) runs tasks in isolated worktrees. Verified results
 stay in run history, and only tasks that need your input appear in the decision
-inbox.
+inbox. Use Review diff and Apply to main in Autopilot run history to review and apply verified work, leaving unstaged edits in the local main checkout.
 
 Sessions includes an archive review queue (seven idle days by default), unread
 priority when Codex exposes a receipt, seven-day snoozing and reversible archives.

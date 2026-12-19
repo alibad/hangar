@@ -19,6 +19,7 @@ from .autopilot_projects import git
 
 ACTIVE = ("queued", "coding", "verifying", "repairing")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+RUN_ID = re.compile(r"[a-f0-9]{32}")
 SUPPORTED = sys.platform in ("darwin", "linux")
 
 
@@ -110,13 +111,13 @@ def revision(folder, policy, head=None):
             digest.update(str(target.stat().st_mode).encode() + b"\0")
     diff = git(folder, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--")
     digest.update(hashlib.sha256(diff).digest())
-    return current, digest.hexdigest(), changed
+    return current, digest.hexdigest(), changed, diff
 
 
 def submit(body, doc=None, overlay=None):
     ident, request = body.get("workflow"), body.get("request")
     is_project = body.get("action") == "start-project"
-    if not isinstance(request, str) or not re.fullmatch(r"[a-f0-9]{32}", request):
+    if not isinstance(request, str) or not RUN_ID.fullmatch(request):
         raise ValueError("Choose a workflow and provide a valid request ID.")
     if not SUPPORTED:
         raise ValueError("The local autopilot pilot supports macOS and Linux.")
@@ -142,7 +143,7 @@ def submit(body, doc=None, overlay=None):
             if not policy:
                 raise ValueError("That workflow is not enabled on this machine.")
             folder = checkout(policy)
-            head, _, changed = revision(folder, policy)
+            head, _, changed, _ = revision(folder, policy)
             if changed or git(folder, "status", "--porcelain=v1"):
                 raise ValueError("Start the pilot from a clean checkout.")
         db.execute("INSERT INTO runs (id, workflow, policy, head, updated) VALUES (?, ?, ?, ?, ?)",
@@ -178,7 +179,8 @@ def snapshot(doc=None, overlay=None):
             if policy.get("fields"):
                 folder = projects.worktree_path(row["id"])
                 run.update(project=policy["projectName"], verifier=policy["approval"]["title"],
-                           worktree=str(folder) if folder.is_dir() else None)
+                           worktree=str(folder) if folder.is_dir() else None,
+                           hasPatch=bool(row["state"] == "verified" and run["receipt"] and run["receipt"]["files"]))
             result["runs"].append(run)
             if run["state"] == "decision" and run["acknowledged"] is None:
                 result["inbox"].append(run["id"])
@@ -252,13 +254,13 @@ def run(ident, lock_fd):
                 if workflows().get(row["workflow"]) != policy:
                     raise ValueError("The approved workflow changed before it started. Review it and queue a fresh run.")
                 folder = checkout(policy)
-            head, _, changed = revision(folder, policy, row["head"])
+            head, _, changed, _ = revision(folder, policy, row["head"])
             if changed or git(folder, "status", "--porcelain=v1"):
                 raise ValueError("The checkout changed before the job started. Inspect it before continuing.")
             transition(db, ident, "coding", attempts=1)
             implement(policy, folder, lock_fd)
             for attempt in (1, 2) if policy["repair"] else (1,):
-                _, fingerprint, changed = revision(folder, policy, head)
+                _, fingerprint, changed, _ = revision(folder, policy, head)
                 transition(db, ident, "verifying")
                 code, output = command(policy["verify"], folder, lock_fd, timeout=60)
                 if revision(folder, policy, head)[1] != fingerprint:
