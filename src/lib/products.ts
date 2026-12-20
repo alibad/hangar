@@ -249,10 +249,19 @@ function adcFile() {
 }
 
 /** An access token from gcloud's Application Default Credentials, the way Google's own client libraries get one. */
-async function googleToken(): Promise<{ token: string; project: string | null }> {
+export async function googleToken(): Promise<{ token: string; project: string | null }> {
   let adc: Json;
   try {
-    adc = JSON.parse(await fsp.readFile(adcFile(), "utf8"));
+    // Prefer an existing read-only Analytics desktop connection on machines
+    // that have one. Nothing in the client bundle or repo contains credentials.
+    const folder = path.join(DATA_DIR, "google-analytics");
+    const read = async (name: string): Promise<Json | null> =>
+      fsp.readFile(path.join(folder, name), "utf8").then(text => JSON.parse(text)).catch(() => null);
+    const [client, grant] = await Promise.all([read("client.json"), read("token.json")]);
+    adc = client && grant && isString(client.client_id) && client.client_id === grant.clientId
+      && isString(client.client_secret) && isString(grant.refreshToken)
+      ? { type: "authorized_user", client_id: client.client_id, client_secret: client.client_secret, refresh_token: grant.refreshToken }
+      : JSON.parse(await fsp.readFile(adcFile(), "utf8"));
   } catch {
     throw new NeedsOwner({ ok: false, state: "signin", message: "Sign in to Google once so Hangar can read Google Analytics.", command: SIGN_IN });
   }

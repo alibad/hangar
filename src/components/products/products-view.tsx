@@ -6,6 +6,7 @@ import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse 
 import { openProject } from "@/lib/project-nav";
 import { MAX_FOCUS, MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
 import "./products.css";
+import AssessmentExperiments from "./assessment-experiments";
 
 type Filter = "focus" | "attention" | "all" | "quiet";
 const FILTERS: Filter[] = ["focus", "attention", "all", "quiet"];
@@ -139,6 +140,7 @@ function ProductCard({ product: p, logos, open, onToggle, starred, onStar }: { p
       </span>
     </button>
     {open && <div className="pr-detail">
+      {p.id === "inner-quest" && <AssessmentExperiments />}
       <ProductProjects product={p} logos={logos} />
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
@@ -216,6 +218,7 @@ function FocusCard({ product: p, logos, commits, focus, change: act, onStar }: {
       <StarButton product={p} starred onStar={onStar} />
     </header>
 
+    {p.id === "inner-quest" && <AssessmentExperiments />}
     <section className="pf-goals" aria-label={`${p.name} goals`}>
       {goals.length > 0 && <ul>{goals.map((g) => <li key={g.id} className={g.done ? "is-done" : ""}>
         <button type="button" className="pf-check" aria-pressed={g.done} aria-label={g.done ? `Mark "${g.text}" not done` : `Mark "${g.text}" done`} onClick={() => void act({ action: "update-goal", id: g.id, done: !g.done })}>{g.done && <Check size={13} />}</button>
@@ -293,6 +296,10 @@ export default function ProductsView() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("attention");
   const [open, setOpen] = useState<string | null>(null);
+  const [showExperiments, setShowExperiments] = useState(false);
+  useEffect(() => {
+    setShowExperiments(new URLSearchParams(window.location.search).get("experiment") === "inner-quest");
+  }, []);
   const [inboxAll, setInboxAll] = useState(false);
   const [hideConnect, setHideConnect] = useState(false);
   const logos = useRepoLogos();
@@ -366,6 +373,7 @@ export default function ProductsView() {
   const broken = (["vercel", "github"] as const).filter((k) => !data.sources[k].ok);
 
   return <div className="pr">
+    {showExperiments && byId.has("inner-quest") && <AssessmentExperiments expanded />}
     <header className="pr-head">
       <h2>Products</h2>
       <span className="pr-head-side">
