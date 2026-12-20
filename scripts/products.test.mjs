@@ -20,6 +20,24 @@ const repo = (full, recent, extra = {}) => ({ repo: full, public: false, hasFeed
 const config = (products = {}, extra = {}) => ({ vercelScope: "team", githubOwner: "me", sharedInbox: "me/inbox", hide: [], products, ...extra });
 const base = { failures: [], releases: [], repos: [], properties: [], now: NOW };
 
+test("shared deployment keeps separate audiences even when project aliases are incomplete", async () => {
+  const editions = JSON.parse(await readFile(new URL("../config/product-editions.json", import.meta.url), "utf8"));
+  const sites = editions["chess-of-the-gnostics"];
+  const properties = sites.map(({ id, name, domain }, i) => ({ id, name, hosts: [domain], week: i + 1, previous: 0 }));
+  const result = buildProducts({
+    ...base, config: config({}, { editions }), properties,
+    projects: [project("shared", "chess-of-the-gnostics", null, [])],
+    releases: [{ projectId: "shared", at: daysAgo(1), target: "production", state: "ready" }],
+  });
+  assert.equal(result.products.length, 3);
+  for (const [index, site] of sites.entries()) {
+    const product = result.products.find(p => p.id === site.id);
+    assert.equal(product.domain, site.domain);
+    assert.equal(product.usage.week, index + 1);
+    assert.equal(product.releases.week, 1);
+  }
+});
+
 test("primaryDomain prefers a custom domain without www", () => {
   assert.equal(primaryDomain(["www.coldclub.com", "coldclub.com", "cold-club.vercel.app"]), "coldclub.com");
   assert.equal(primaryDomain(["present.coldclub.com", "cc.vercel.app"]), "present.coldclub.com");

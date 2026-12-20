@@ -22,6 +22,8 @@ import {
 } from "@/lib/products-build";
 import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ProductsResponse, type ReleaseState, type SourceState } from "@/lib/products-shared";
 
+import editions from "../../config/product-editions.json";
+
 const CONFIG_FILE = process.env.HANGAR_PRODUCTS_CONFIG || path.join(process.cwd(), "config", "products.local.json");
 const CACHE_FILE = path.join(DATA_DIR, "products.json");
 const FRESH_MS = 60 * 60_000;
@@ -65,6 +67,7 @@ export function productsConfig(): ProductsConfig & { configured: boolean } {
     sharedInbox: isString(raw.sharedInbox) ? raw.sharedInbox : null,
     hide: asArray(raw.hide).filter(isString),
     products,
+    editions,
     configured,
   };
 }

@@ -27,6 +27,7 @@ export type ProductsConfig = {
   /** Vercel projects or repositories (owner/name or name) to leave off the board. */
   hide: string[];
   products: Record<string, ConfigProduct>;
+  editions?: Record<string, { id: string; name: string; domain: string }[]>;
 };
 
 export type VercelProject = {
@@ -131,6 +132,15 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
   // 2. Every other Vercel project is a product of its own, with the repository it builds from.
   for (const v of input.projects) {
     if (claimedProjects.has(lower(v.name)) || hidden(v.name) || (v.repo && hidden(v.repo))) continue;
+    const editions = config.editions?.[v.name];
+    if (editions?.length) {
+      for (const { id, name, domain } of editions) {
+        if (hidden(domain) || hidden(id) || config.products[id]) continue;
+        const site = { ...v, domains: [domain], repo: null };
+        drafts.push({ id, name, projects: [site], repos: new Set(), label: null, ga4: new Set() });
+      }
+      continue;
+    }
     const owner = v.repo ? drafts.find((d) => !d.projects.length && [...d.repos].some((r) => lower(r) === lower(v.repo!))) : undefined;
     if (owner) { owner.projects.push(v); continue; }
     drafts.push({ id: lower(v.name), name: prettyName(v.name), projects: [v], repos: new Set(v.repo ? [v.repo] : []), label: null, ga4: new Set() });
