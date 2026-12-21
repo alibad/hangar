@@ -68,6 +68,22 @@ Hangar's API, and it forwards none of the caller's headers. Hangar connects out
 to a Tailscale address only while Tailscale is up and still lists that address
 as one of your computers. Tailscale encrypts the traffic between the two.
 
+After a restart the gate opens again by itself. Hangar checks every 15 seconds
+whether Tailscale is connected and opens the gate as soon as it is, so it does not
+matter that Hangar usually starts before Tailscale has connected. The same check
+reopens it when Tailscale comes back after sleep or a network change. Until
+21 December 2026 Hangar looked only once, when it started, and a restarted
+computer stayed disconnected until someone opened Machines on it.
+
+For a computer to come back on its own after a restart, three things must start
+without you: Hangar (the `scripts/start-console.ps1` scheduled task on Windows,
+`./scripts/install-agents.sh` on a Mac), Tailscale (set it to start when you log
+in), and a login. Hangar's scheduled task runs at logon, and on Windows Tailscale
+connects only for a logged-in user unless
+[Run unattended](https://tailscale.com/kb/1088/run-unattended) is on. A computer
+left at the sign-in screen after a restart (after Windows Update, say) stays
+disconnected until someone logs in.
+
 Windows may ask once whether Node.js may accept connections; allow it for
 private networks. If the other computer says "Hangar did not answer", check
 that Hangar runs there, that step 2 is on there, and that "Allow incoming

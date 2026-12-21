@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { GATE_PORT, gateAllows, isTailnetIp, peerId, readTailnet, tailnetCaller, tailscaleInstall, validatePeer } from "../src/lib/fleet-policy.ts";
-import { createGate } from "../src/lib/tailnet-gate.ts";
+import { createGate, createGateKeeper } from "../src/lib/tailnet-gate.ts";
 
 // The shape `tailscale status --json` prints (ipnstate.Status in Tailscale's source), with made-up devices.
 const node = (HostName, OS, ip, UserID, more = {}) => ({ HostName, DNSName: `${HostName.toLowerCase()}.tailnet.example.`, OS, UserID, TailscaleIPs: [ip, "fd7a:115c:a1e0::1"], Online: true, ...more });
@@ -160,4 +160,86 @@ test("pairing takes the address from the connection and the name from Tailscale"
   assert.deepEqual(paired[0].who, { name: "Travel-Mac" });
   assert.deepEqual(seen, []);
   assert.equal((await fetch(`${base}/api/fleet/pair`, { method: "POST", body: "not json" })).status, 400);
+});
+
+// Keeping the gate open while Tailscale comes and goes, with a made-up Tailscale on loopback.
+async function freePort() {
+  const probe = createServer();
+  await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  return port;
+}
+async function until(check, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (await check()) return true; await new Promise(resolve => setTimeout(resolve, 20)); }
+  return false;
+}
+const asks = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(500) })).status; } catch { return 0; } };
+
+test("after a restart the gate opens once Tailscale connects, without anyone opening Machines", async t => {
+  const { port: upstream } = await gate(t, async () => ({ name: "Travel-Mac" }));
+  const port = await freePort();
+  let ip = null;
+  const keeper = createGateKeeper({
+    wanted: async () => true, address: async () => ip, port,
+    create: () => createGate({ caller: async () => ({ name: "Travel-Mac" }), decide: gateAllows, pair: async () => ({}), upstream: { host: "127.0.0.1", port: upstream } }),
+  });
+  t.after(() => keeper.stop());
+  // Hangar started first: Tailscale has no address yet, so the gate stays shut and says why.
+  assert.deepEqual(await keeper.ensure(), { on: true, listening: false, error: "Tailscale is not connected on this computer." });
+  keeper.keep(40);
+  const url = `http://127.0.0.1:${port}/api/fleet/local/status`;
+  assert.equal(await asks(url), 0);
+  // Tailscale connects a little later. Nobody calls ensure(): the keeper notices by itself.
+  ip = "127.0.0.1";
+  assert.equal(await until(async () => await asks(url) === 200), true);
+  // Tailscale goes away (sleep, a network change): the gate closes, and opens again when it is back.
+  ip = null;
+  assert.equal(await until(async () => await asks(url) === 0), true);
+  ip = "127.0.0.1";
+  assert.equal(await until(async () => await asks(url) === 200), true);
+});
+
+test("turning the gate off closes it and asks Tailscale nothing", async t => {
+  const port = await freePort();
+  let on = true, asked = 0;
+  const keeper = createGateKeeper({ wanted: async () => on, address: async () => { asked++; return "127.0.0.1"; }, port, create: () => createServer((req, res) => res.end("{}")) });
+  t.after(() => keeper.stop());
+  assert.equal((await keeper.ensure()).listening, true);
+  on = false; asked = 0;
+  assert.deepEqual(await keeper.ensure(), { on: false, listening: false, error: "" });
+  assert.equal(asked, 0);
+  assert.equal(await asks(`http://127.0.0.1:${port}/`), 0);
+});
+
+test("a gate that stops answering is reopened, only when it answered before and twice in a row", async t => {
+  const port = await freePort();
+  let created = 0, answering = true;
+  const keeper = createGateKeeper({ wanted: async () => true, address: async () => "127.0.0.1", port,
+    create: () => { created++; return createServer((req, res) => res.end("{}")); }, answers: async () => answering });
+  t.after(() => keeper.stop());
+  await keeper.ensure();
+  await keeper.ensure(); // answers: now known to reach itself
+  assert.equal(created, 1);
+  answering = false;
+  await keeper.ensure();
+  assert.equal(created, 1, "one miss keeps the open gate");
+  assert.equal((await keeper.ensure()).listening, true);
+  assert.equal(created, 2, "the second miss in a row opens a new one");
+  // A computer that cannot reach its own Tailscale address never proves its gate, so a miss there changes nothing.
+  for (let i = 0; i < 4; i++) await keeper.ensure();
+  assert.equal(created, 2);
+  assert.equal(await asks(`http://127.0.0.1:${port}/`), 200);
+});
+
+test("a port taken by something else is reported, and taken over once it is free", async t => {
+  const port = await freePort();
+  const squatter = createServer();
+  await new Promise(resolve => squatter.listen(port, "127.0.0.1", resolve));
+  const keeper = createGateKeeper({ wanted: async () => true, address: async () => "127.0.0.1", port, create: () => createServer((req, res) => res.end("{}")) });
+  t.after(() => { keeper.stop(); squatter.close(); });
+  assert.deepEqual(await keeper.ensure(), { on: true, listening: false, error: `Port ${port} is already in use on this computer.` });
+  await new Promise(resolve => squatter.close(resolve));
+  assert.equal((await keeper.ensure()).listening, true);
 });
