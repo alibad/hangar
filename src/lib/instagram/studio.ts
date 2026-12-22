@@ -36,7 +36,8 @@ import {
 } from "./store";
 import { inspectDestination, type LinkReport } from "./destinations";
 import { reviewProducts, reviewAction } from "./dispatch";
-import { libraryId, metaObservation } from "./portfolio";
+import { libraryId, metaObservation, worldLogo } from "./portfolio";
+import { brandMark } from "./marks";
 import { week } from "./plan";
 import { postiz } from "./postiz";
 import { produce, ideas, ingest, readClip } from "./media";
@@ -65,14 +66,25 @@ async function focused() {
   const atlas = (await islandStore.apply(await raw.json())) as unknown as PriorityAtlas;
   const visible = atlas.repos.filter((x) => !x.hidden),
     known = new Set<string>();
-  const apps = productPriorityOptions(data.products).flatMap((a) => {
+  const listed = productPriorityOptions(data.products).map((a) => {
+    const rolloutId = a.productIds.map((id) => rolloutIds.get(id)).find((id) => id !== undefined);
+    return { ...a, id: rolloutId ?? libraryId(a.id), host: a.id, rolloutId };
+  });
+  const apps = listed.flatMap(({ host, rolloutId, ...a }) => {
     const repos = priorityProjectsFor(a.repos, visible);
     repos.forEach((x) => known.add(x.id));
-    const rolloutId = a.productIds.map((id) => rolloutIds.get(id)).find((id) => id !== undefined);
-    const focused = productPriority(repos, atlas.productAttention?.[a.id] ?? null) === "focus";
-    return rolloutId || focused ? [{ ...a, id: rolloutId ?? libraryId(a.id), focused }] : [];
+    const focused = productPriority(repos, atlas.productAttention?.[host] ?? null) === "focus";
+    return rolloutId || focused ? [{ ...a, focused }] : [];
   });
+  // Every listed app gets artwork, in Focus or not: the picture kept here, the site's own icon, then World's logo.
+  const image = (id: string) => {
+    const same = listed.filter((a) => a.id === id);
+    const product = [...rolloutIds].find(([, host]) => host === id)?.[0] ?? id.replace(/^product:/, "");
+    return brandMark(id) ?? same.find((a) => a.image)?.image
+      ?? worldLogo(visible, [...same.flatMap((a) => a.repos), product]) ?? null;
+  };
   return {
+    image,
     apps: [...new Map(apps.sort((a,b) => Number(a.focused) - Number(b.focused)).map((app) => [app.id, app])).values()],
     ungrouped: visible.filter((x) => x.attention === "focus" && !known.has(x.id)).map((x) => x.name),
   };
@@ -100,7 +112,7 @@ function initial(id: string, label: string): Brand {
   };
 }
 export async function state(db: Db): Promise<Studio> {
-  const { apps: focusedApps, ungrouped } = await focused();
+  const { apps: focusedApps, ungrouped, image } = await focused();
   // Explicit enrollment persists independently of World focus, grouping and catalog refreshes.
   const review = reviewProducts(db)?.map(row => {
     const note = metaObservation(row.host, row.handle);
@@ -111,13 +123,13 @@ export async function state(db: Db): Promise<Studio> {
     ...focusedApps,
     ...(review ?? [])
       .filter((row) => !focusedApps.some((a) => a.id === row.host))
-      .map((row) => ({ id: row.host, label: brands[row.host]?.[0] ?? row.host, focused: false, image: null })),
+      .map((row) => ({ id: row.host, label: brands[row.host]?.[0] ?? row.host, focused: false })),
   ];
   const profiles = db.brands(),
     active = new Set(apps.map((a) => a.id));
   const stories = db.all().sort((a, b) => a.when.localeCompare(b.when));
   const catalogBrands = apps
-    .map((a) => ({ ...(profiles.find((x) => x.id === a.id) ?? initial(a.id, a.label)), image: a.image, focused: a.focused }))
+    .map((a) => ({ ...(profiles.find((x) => x.id === a.id) ?? initial(a.id, a.label)), image: image(a.id), focused: a.focused }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
     review,

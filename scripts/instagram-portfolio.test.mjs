@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountRows, libraryId, metaObservation } from "../src/lib/instagram/portfolio.ts";
+import { accountRows, libraryId, metaObservation, worldLogo } from "../src/lib/instagram/portfolio.ts";
 
 test("library identities stay stable when public domains change", () => {
   for (const [site, id] of [
@@ -39,4 +39,15 @@ test("suggestions and ownership evidence alone cannot establish publishing acces
   assert.equal(rows[0].clips.length, 1);
   assert.equal(rows[0].handle, undefined);
   assert.equal(metaObservation("scribe-quest.com", "another"), undefined);
+});
+test("World's logo is found by repository, in order, skipping projects that have none", () => {
+  const repos = [
+    { id: "a", fullName: "me/plain", sites: [{ logo: null }] },
+    { id: "b", fullName: "me/Studio", sites: [{}, { logo: { hash: "h1" } }] },
+    { id: "c", fullName: "me/other", sites: [{ logo: { hash: "h 2" } }] },
+    { id: "d", fullName: null, sites: [{ logo: { hash: "h3" } }] },
+  ];
+  assert.equal(worldLogo(repos, ["me/plain", "studio", "me/other"]), "/api/world/local/proxy/logo?repo=b&v=h1");
+  assert.equal(worldLogo(repos, ["me/other"]), "/api/world/local/proxy/logo?repo=c&v=h%202");
+  assert.equal(worldLogo(repos, ["you/studio", "plain"]), undefined);
 });

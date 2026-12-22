@@ -435,7 +435,7 @@ export default function ProductsView({ active }: { active: boolean }) {
       <Tile tone={t.failedWeek ? "fail" : "ok"} icon={t.failedWeek ? <AlertTriangle size={18} /> : <Check size={18} />} value={`${t.failedWeek}`} label={t.failedWeek === 1 ? "failed build" : "failed builds"} />
     </div>
 
-    {broken.map((k) => <p key={k} className="pr-error"><AlertTriangle size={16} />{k === "vercel" ? "Vercel" : "GitHub"} did not answer: {data.sources[k].message}</p>)}
+    {broken.map((k) => <p key={k} className="pr-error"><AlertTriangle size={16} />{k === "vercel" ? "Vercel" : "GitHub"} did not answer: {data.sources[k].message}{data.sources[k].at && ` Showing what it said ${age(data.sources[k].at)} ago.`}</p>)}
 
     {data.inbox.length > 0 && <section className="pr-inbox" aria-label="Feedback this week">
       <h3><MessageSquare size={16} />Feedback this week<small>{data.inbox.length}</small></h3>
