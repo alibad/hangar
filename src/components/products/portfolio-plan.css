@@ -1,0 +1,45 @@
+.pp{display:grid;gap:20px}
+.pp-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;border:1px solid var(--border);border-radius:19px;padding:22px;background:linear-gradient(118deg,color-mix(in srgb,var(--hangar-primary) 9%,var(--background)),var(--background))}
+.pp-hero h3{font-size:clamp(25px,4vw,38px);line-height:1.07;margin:0 0 8px;letter-spacing:-.035em}
+.pp-hero p,.pp-section-head p,.pp-empty{color:var(--muted-foreground);font-size:13px;margin:0;line-height:1.5}
+.pp-counts{display:flex;gap:12px;margin:0;flex-wrap:wrap}
+.pp-counts div{display:flex;flex-direction:column-reverse;gap:5px;min-width:95px;padding:7px 8px}
+.pp-counts dt,.pp-facts dt{color:var(--muted-foreground);font-size:11px;font-weight:650}
+.pp-counts dd{font-size:27px;font-weight:725;margin:0;line-height:1;font-variant-numeric:tabular-nums}
+.pp-section-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.pp-section-head h4{display:flex;align-items:center;gap:8px;font-size:16px;margin:0}
+.pp-section-head h4 svg{color:var(--hangar-primary)}
+.pp-top-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pp-card,.pp-row,.pp-projects{background:var(--card,var(--background));border:1px solid var(--border);border-radius:14px;min-width:0}
+.pp-card{display:flex;flex-direction:column;padding:15px;border-top:2px solid var(--dp-app)}
+.pp-app{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.pp-app h5{font-size:15px;margin:0;overflow-wrap:anywhere}
+.pp-app small,.pp-projects small{display:block;color:var(--muted-foreground);font-size:11px;margin-top:3px;overflow-wrap:anywhere}
+.pp-state{padding:4px 8px;border:1px solid var(--border);border-radius:999px;color:var(--muted-foreground);font-size:10px;white-space:nowrap}
+.pp-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 10px}
+.pp-next{grid-column:1/-1;padding:10px;border-radius:8px;background:color-mix(in srgb,var(--dp-app) 9%,var(--background))}
+.pp-facts dd{font-size:12px;line-height:1.5;margin:4px 0 0;overflow-wrap:anywhere}
+.pp-evidence{display:grid;gap:5px;padding:0;margin:3px 0 10px;list-style:none;color:var(--muted-foreground);font-size:11px;line-height:1.4}
+.pp-actions{margin-top:auto;padding-top:8px}
+.pp-actions a,.pp-actions button{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-size:12px;font-weight:650;color:var(--hangar-primary);text-align:start}
+.pp-actions a:hover,.pp-actions button:hover{text-decoration:underline}
+.pp-list-head{margin:0}
+.pp-list-head h4{margin-inline-end:auto}
+.pp-search{max-width:310px}
+.pp-search input{flex:1;width:100%;min-width:0;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:13px}
+.pp-list{display:grid;gap:7px}
+.pp-row summary{grid-template-columns:auto minmax(0,1fr) auto auto;padding:9px 12px}
+.pp-row summary,.pp-projects summary{list-style:none;cursor:pointer}
+.pp-row summary::-webkit-details-marker,.pp-projects summary::-webkit-details-marker{display:none}
+.pp-row[open] summary>svg:last-child,.pp-projects[open] summary>svg:last-child{transform:rotate(180deg)}
+.pp-row .sp-mark{width:34px;height:34px}
+.pp-expanded{padding:0 16px 12px}
+.pp-expanded .pp-facts{max-width:810px}
+.pp-projects summary{display:flex;gap:8px;align-items:center;padding:13px;font-weight:650;font-size:13px}
+.pp-projects summary svg:last-child{margin-inline-start:auto}
+.pp-projects ul{list-style:none;padding:0;margin:0}
+.pp-projects li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-top:1px solid var(--border);font-size:13px}
+.pp-projects p{margin:5px 0 0;color:var(--muted-foreground);font-size:12px}
+.pp-projects button{flex-shrink:0}
+@media(max-width:1080px){.pp-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.pp-hero,.pp-top-grid{grid-template-columns:1fr}.pp-hero{gap:9px;padding:15px}.pp-counts{gap:6px}.pp-counts div{flex:1;min-width:0}.pp-counts dt{font-size:10px}.pp-list-head h4{flex-basis:100%}.pp-search{max-width:none;flex:1}.pp-state{white-space:normal}.pp-app h5{font-size:14px}.pp-projects li{align-items:start}}
