@@ -2,6 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_GUIDE_HOSTS = new Set(["console.humanquest.net", "hangar.humanquest.net"]);
 const PRIVATE_OPERATOR_HOSTS = new Set(["console.betenshi.com"]);
+const PUBLIC_GUIDE_RESOURCES = new Set([
+  "/guide", "/robots.txt", "/sitemap.xml", "/manifest.json", "/social/console.png",
+  "/showcase/world.webp", "/showcase/models.webp", "/showcase/products.webp",
+]);
+const WALKTHROUGH_MEDIA = new Set(["/walkthroughs/hangar-overview.mp4", "/walkthroughs/hangar-overview.vtt"]);
 
 function requestHost(req: NextRequest): string {
   return (req.headers.get("x-forwarded-host") || req.headers.get("host") || "")
@@ -66,11 +71,10 @@ export function middleware(req: NextRequest) {
         { status: 404 },
       );
     }
-    // Expose only the installation page and its exact public SEO resources.
+    // Expose the public guide and its exact media and SEO resources.
     // Machine APIs remain refused above; unrelated operator paths redirect to
     // the public entry rather than becoming duplicate HTTP-200 documents.
     // /guide must also pass: it is the internal rewrite target of /.
-    const publicResources = new Set(["/guide", "/robots.txt", "/sitemap.xml", "/manifest.json", "/social/console.png"]);
     if (pathname === "/") {
       const guide = req.nextUrl.clone();
       guide.pathname = "/guide";
@@ -78,7 +82,7 @@ export function middleware(req: NextRequest) {
       response.headers.set("Cache-Control", "no-store, max-age=0");
       return response;
     }
-    if (!publicResources.has(pathname)) {
+    if (!PUBLIC_GUIDE_RESOURCES.has(pathname) && !(process.env.HANGAR_PUBLISH_WALKTHROUGH === "1" && WALKTHROUGH_MEDIA.has(pathname))) {
       return NextResponse.redirect(new URL("/", req.url), 308);
     }
   }

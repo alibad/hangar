@@ -9,10 +9,11 @@ import { DEFAULT_THEME, THEME_IDS } from "@/lib/themes";
 import { getHost } from "@/lib/host";
 import { isHostedRuntime } from "@/lib/runtime";
 import PublicHostGuard from "@/components/public-host-guard";
+import { PUBLIC_SITE_URL } from "@/lib/public-site";
 
 const HOST = getHost();
 const HOSTED = isHostedRuntime();
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://console.humanquest.net";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || PUBLIC_SITE_URL;
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
