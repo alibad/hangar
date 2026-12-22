@@ -122,11 +122,13 @@ export default function MachinesConnect({ onSaved }: { onSaved: () => void }) {
           : <ul className="mc-devices">{view.devices.map(device => <li key={device.ip}>
             <Laptop size={20} aria-hidden="true" />
             <span><b>{device.name}</b><small>{[OS[device.os.toLowerCase()] || device.os,
-              device.connected ? (device.online ? "Connected" : "Connected, asleep or off right now")
+              // "Connected" only when its Hangar answers now. Paired alone is not connected.
+              device.connected ? (!device.online ? "Paired, asleep or off right now" : device.hangar ? "Connected" : "Paired, but its Hangar is not answering")
               : !device.online ? "Asleep or switched off"
               : device.hangar ? "Hangar is running there"
               : "Hangar did not answer. Start it there and turn on step 2"].filter(Boolean).join(" · ")}</small></span>
-            {device.connected ? <i className="mc-ok"><Check size={14} aria-hidden="true" />Connected</i>
+            {device.connected ? (device.online && device.hangar ? <i className="mc-ok"><Check size={14} aria-hidden="true" />Connected</i>
+                : <i className="mc-warn">{device.online ? "Not answering" : "Offline"}</i>)
               : device.online && device.hangar ? <button type="button" className="mc-go" disabled={!!busy} onClick={() => connect(device)}>{busy === device.ip ? "Connecting…" : "Connect"}<ArrowRight size={15} aria-hidden="true" /></button> : null}
           </li>)}</ul>}
       </Step>

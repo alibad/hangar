@@ -11,6 +11,15 @@ export function localRequestAllowed(request: Request, hosted: boolean): boolean 
   return request.method === "GET" || request.headers.get("x-hangar") === "1";
 }
 
+/**
+ * What to say when a paired Hangar sends a web page where it should send data. That is an error page or a Hangar in the
+ * middle of a restart: the connection itself is fine, the Hangar on the other end is not. Null when the answer is data.
+ */
+export function peerPageError(machine: string, status: number, contentType: string | null): string | null {
+  if (!/^\s*text\/html/i.test(contentType || "")) return null;
+  return `Hangar on ${machine} answered with an error page instead of data (HTTP ${status}). It may be restarting. If this lasts, restart Hangar on ${machine}.`;
+}
+
 /** A machine reached over Tailscale carries its tailnet address; one behind an SSH tunnel has only a forwarded local port. */
 export type Peer = { id: string; name: string; port: number; sshAlias?: string; tailnet?: string };
 export function validatePeer(raw: unknown): Peer {
