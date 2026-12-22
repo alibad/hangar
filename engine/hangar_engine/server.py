@@ -299,13 +299,17 @@ def make_handler(state, port):
             if path == "/api/work":
                 from . import work
                 try:
+                    if body.get("action") in ("preview-handoff", "start-handoff"):
+                        from . import handoff
+                        result = handoff.request(state.doc or state.load(), scanner.overlay(), body)
+                        return self._send(202 if result.get("started") else 200, result)
                     if body.get("action") == "start":
                         return self._send(202, work.start(state.doc or state.load(), scanner.overlay(), body))
                     if body.get("action") == "stop":
                         return self._send(200, work.stop(body.get("id")))
                     if body.get("action") == "acknowledge":
                         return self._send(200, work.acknowledge(body.get("id")))
-                    raise ValueError("Choose start or stop.")
+                    raise ValueError("Choose a supported job action.")
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
             if path == "/api/autopilot":

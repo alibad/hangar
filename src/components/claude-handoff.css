@@ -1,0 +1,38 @@
+.ch-transfer {
+  margin: 14px 0;
+  padding: 14px;
+  background: color-mix(in srgb, var(--cw-accent) 6%, var(--cw-panel));
+  border: 1px solid color-mix(in srgb, var(--cw-accent) 25%, var(--cw-line));
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--cw-ink);
+}
+.ch-transfer strong, .ch-transfer div, .ch-transfer button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ch-transfer strong { font-weight: 600 }
+.ch-transfer strong svg { color: var(--cw-accent) }
+.ch-transfer p { line-height: 1.5; margin: 8px 0; font-size: 12.5px }
+.ch-transfer code { color: var(--cw-muted); font-size: 12px }
+.ch-transfer pre {
+  margin: 12px 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(34dvh, 320px);
+  overflow-y: auto;
+  background: var(--cw-panel);
+  border-radius: 8px;
+  font: 12px/1.55 ui-monospace, monospace;
+  user-select: text;
+}
+.connected-workspace .ch-transfer button { min-height: 38px; padding: 8px 10px; font-size: 12px }
+.ch-transfer button:not(.cw-primary) { color: var(--cw-accent) }
+.ch-transfer button:disabled { opacity: .55 }
+@media (pointer: coarse) {
+  .connected-workspace .ch-transfer button { min-height: 44px }
+}

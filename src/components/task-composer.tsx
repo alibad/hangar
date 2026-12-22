@@ -46,7 +46,7 @@ export default function TaskComposer({ project, machine, machineName, sessions, 
   }
   return <dialog ref={dialog} className="tc-dialog" aria-labelledby="tc-title" onCancel={e => { if (busy) e.preventDefault(); else onClose(); }}>
     <header className="tc-head">
-      <div><span className="cw-eyebrow">{machineName} / {project.name}</span><h2 id="tc-title">{session ? "Continue the work" : "Start a coding task"}</h2></div>
+      <div><span className="cw-eyebrow">{machineName} / {project.name}</span><h2 id="tc-title">{session ? "Run a follow-up task" : "Run a background task"}</h2></div>
       <button className="tc-close" aria-label="Close task composer" disabled={busy} onClick={onClose}><X size={18} /></button>
     </header>
 

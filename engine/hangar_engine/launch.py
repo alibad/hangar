@@ -6,6 +6,7 @@ The folder always comes from this machine's overlay and the starting prompt from
 written here, never from a request.
 """
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -62,6 +63,22 @@ def _mac_app(name):
     return sys.platform == "darwin" and (Path("/Applications") / f"{name}.app").exists()
 
 
+def agent_app_ready(provider):
+    if _protocol(provider) or _mac_app("Claude" if provider == "claude" else "Codex"):
+        return True
+    if provider != "codex" or sys.platform != "darwin":
+        return False
+    # Codex also ships as ChatGPT.app. Match the bundle and its registered scheme.
+    try:
+        with Path("/Applications/ChatGPT.app/Contents/Info.plist").open("rb") as file:
+            bundle = plistlib.load(file)
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return False
+    return bundle.get("CFBundleIdentifier") == "com.openai.codex" and any(
+        "codex" in entry.get("CFBundleURLSchemes", []) for entry in bundle.get("CFBundleURLTypes", [])
+    )
+
+
 def _version_key(p):
     return tuple(int(x) for x in re.findall(r"\d+", p.name)) or (0,)
 
@@ -88,8 +105,8 @@ def cli(name):
 def available():
     """What this machine can open a folder with: agents first, then editors, then the file manager."""
     apps = []
-    for aid, scheme, mac in (("claude", "claude", "Claude"), ("codex", "codex", "Codex")):
-        if _protocol(scheme) or _mac_app(mac):
+    for aid in ("claude", "codex"):
+        if agent_app_ready(aid):
             apps.append({"id": aid, "name": NAMES[aid], "kind": "agent", "how": "app"})
         elif shutil.which(aid):
             apps.append({"id": aid, "name": NAMES[aid], "kind": "agent", "how": "cli"})

@@ -4,6 +4,7 @@ Only processes started by this server are controllable. Transcript history remai
 separate: an old JSONL cannot establish that a process is alive.
 """
 import collections
+import hashlib
 import os
 import re
 import subprocess
@@ -13,7 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, launch, local
+from . import claude_limits, config, launch, local
 
 _lock = threading.RLock()
 _jobs = {}
@@ -26,7 +27,7 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def command(provider, folder, prompt, session=None, read_dirs=None, sealed=False):
+def command(provider, folder, prompt, session=None, read_dirs=None, sealed=False, handoff=False):
     """read_dirs makes a read-only job: no session is kept, and Claude gets only reading tools.
     Codex's sandbox is not enforced on every platform, so its read-only job relies on the task wording too.
     sealed is for a job that reads your own private notes rather than a project: Claude also runs without your MCP
@@ -39,12 +40,15 @@ def command(provider, folder, prompt, session=None, read_dirs=None, sealed=False
         if not exe:
             raise ValueError("Install the desktop agent's native executable to run managed jobs on Windows.")
     if provider == "codex" and read_dirs is not None:
-        return [exe, "exec", "--json", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--cd", str(folder), "-"]
+        return [exe, "exec", "--json", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
+                *(["--ignore-user-config"] if sealed else []), "--cd", str(folder), "-"]
     if provider == "claude" and read_dirs is not None:
         return [exe, "--print", "--verbose", "--output-format", "stream-json", "--no-session-persistence"] + \
             (["--restricted", "--strict-mcp-config"] if sealed else []) + \
             ["--tools", "Read", "Grep", "Glob"] + [arg for d in read_dirs for arg in ("--add-dir", str(d))]
     if provider == "codex":
+        if handoff:
+            return [exe, "exec", "--sandbox", "workspace-write", "--json", "--cd", str(folder), "-"]
         return [exe, "--cd", str(folder), "exec", "resume", "--json", session, "-"] if session else [exe, "exec", "--json", "--cd", str(folder), "-"]
     if provider == "claude":
         return [exe, "--print", "--verbose", "--output-format", "stream-json"] + (["--resume", session] if session else [])
@@ -107,6 +111,10 @@ def checkout(doc, overlay, rid):
     return repo, folder
 
 
+def checkout_id(folder):
+    return hashlib.sha256(os.fsencode(os.path.normcase(str(folder.resolve())))).hexdigest()
+
+
 def note(jid, text):
     with _lock:
         if jid in _jobs:
@@ -165,12 +173,19 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
     sign = next((a for a in agents.status()["agents"] if a["id"] == provider), None)
     if sign and sign.get("signedIn") is False:
         raise ValueError(f"{sign['name']} needs you to sign in on this machine first. Use Sign in in Hangar, then try again.")
-    argv = command(provider, folder, prompt, session, read_dirs, sealed)
+    transfer = (meta or {}).get("handoff")
+    folder_id = checkout_id(folder)
+    if transfer and (provider != "codex" or session or transfer["checkout"] != folder_id):
+        raise ValueError("The handoff needs a fresh Codex session in the original folder.")
+    argv = command(provider, folder, prompt, session, read_dirs, sealed, handoff=bool(transfer))
     with _lock:
+        if transfer and any(j.get("handoff", {}).get("origin") == transfer["origin"] for j in _jobs.values()):
+            raise ValueError("This interruption already has a Codex job. Open it in Hangar jobs.")
         if len(_processes) >= MAX_ACTIVE:
             raise ValueError("Two jobs are already running. Stop or finish one before starting another.")
         # Starting two writers in the same checkout is never an implicit choice.
-        if read_dirs is None and any(j["repo"] == repo["id"] and j.get("kind", "code") == "code" and j["state"] in ("running", "stopping", "unobserved")
+        if read_dirs is None and any((j["repo"] == repo["id"] or j.get("checkoutId") == folder_id)
+                                     and j.get("kind", "code") == "code" and j["state"] in ("running", "stopping", "unobserved")
                                      for j in _jobs.values()):
             raise ValueError("This checkout has an active or unobserved Hangar job. Inspect it before starting another.")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -178,7 +193,7 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
                                    stderr=subprocess.STDOUT, creationflags=flags, start_new_session=os.name != "nt")
         jid = uuid.uuid4().hex
         job = {"id": jid, "repo": repo["id"], "project": repo["name"], "provider": provider,
-               "prompt": label or prompt, "kind": kind, "state": "running", "startedAt": now(), "endedAt": None,
+               "prompt": label or prompt, "kind": kind, "checkoutId": folder_id, "state": "running", "startedAt": now(), "endedAt": None,
                "exitCode": None, "output": collections.deque(maxlen=120), "session": session, **(meta or {})}
         _jobs[jid] = job
         _processes[jid] = process
@@ -200,6 +215,8 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
     def monitor():
         import json
         reply = ""
+        watch_limit = provider == "claude" and kind == "code" and read_dirs is None
+        limited = result_error = False
         try:
             try:
                 process.stdin.write(prompt.encode("utf-8"))
@@ -213,6 +230,10 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
                 text = line[:2000]
                 try:
                     event = json.loads(line)
+                    if watch_limit:
+                        limited = claude_limits.stream_limit(event, limited)
+                        if event.get("type") == "result":
+                            result_error = event.get("is_error") is True
                     if read_dirs is None and (event.get("thread_id") or event.get("session_id")):  # read-only runs keep no session
                         job["session"] = event.get("thread_id") or event.get("session_id")
                     item = event.get("item") or {}
@@ -238,6 +259,8 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
                         # Hooks, tool results, rate limits and turn markers say nothing a person needs to read.
                         text = ""
                 except (ValueError, TypeError, AttributeError):
+                    if watch_limit and claude_limits.notice(line):
+                        limited = True
                     if len(line) > 600:  # a fragment of an event too large for one read, not a message
                         text = ""
                 if text:
@@ -247,8 +270,10 @@ def begin(doc, overlay, rid, provider, prompt, session=None, kind="code", read_d
             code = process.wait()
             process.stdout.close()
             with _lock:
-                job.update(state="stopped" if job["state"] == "stopping" else "completed" if code == 0 else "failed",
+                job.update(state="stopped" if job["state"] == "stopping" else "completed" if code == 0 and not result_error else "failed",
                            exitCode=code, endedAt=now())
+                if limited and job["state"] == "failed":
+                    job["claudeLimit"] = True
                 hint = code and failure_hint(" ".join(o["text"] for o in job["output"]))
                 if hint:
                     job["output"].append({"at": now(), "text": hint})

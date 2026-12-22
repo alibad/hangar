@@ -107,7 +107,7 @@ def claude_app_ids():
 
 
 def app_ready(provider):
-    return launch._protocol(provider) or launch._mac_app("Claude" if provider == "claude" else "Codex")
+    return launch.agent_app_ready(provider)
 
 
 def opens_in(provider, session_id):

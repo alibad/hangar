@@ -7,8 +7,10 @@ import HangarLoading from "./hangar-loading";
 import { SignInNotice } from "./agent-sign-in";
 import { ProjectEmblem } from "./project-identity";
 import { JobReview } from "./session-reviews";
+import ClaudeHandoff from "./claude-handoff";
 
 export type HangarJob = { id: string; repo: string; project: string; provider: string; prompt: string; state: string; kind?: string; opensIn?: "app" | "terminal"; startedAt: string; endedAt: string | null; exitCode: number | null; session?: string; output: { at: string; text: string }[];
+  claudeLimit?: boolean; handoff?: { job?: string; session?: string; task: string; origin: string };
   /** A review job: its review, and the session it reviews. */
   review?: string; reviewOf?: { session: string; provider: string; id: string; title: string } };
 
@@ -17,12 +19,13 @@ export const jobRunning = (j: HangarJob) => j.state === "running" || j.state ===
 const open = (j: HangarJob) => jobRunning(j) || j.state === "unobserved";
 const agentOf = (j: HangarJob) => j.provider === "codex" ? "codex" : "claude";
 const agentName = (j: HangarJob) => j.provider === "codex" ? "Codex" : "Claude Code";
-const kindName = (j: HangarJob) => j.kind === "architecture" ? "Architecture drawing" : j.kind === "review" ? "Code review" : "Coding task";
+const kindName = (j: HangarJob) => j.handoff ? "From Claude" : j.kind === "architecture" ? "Architecture drawing" : j.kind === "review" ? "Code review" : "Coding task";
 /** What was asked: a task started from the composer carries the project's context first (see taskPrompt), then the ask. */
-const asked = (j: HangarJob) => j.prompt.split("User task (authoritative):\n").at(-1)!.trim();
+const asked = (j: HangarJob) => j.handoff?.task || j.prompt.split("User task (authoritative):\n").at(-1)!.trim();
 
 /** A job's state in words. */
 export function jobState(job: HangarJob) {
+  if (job.claudeLimit) return "Limit reached";
   return { running: "Running", stopping: "Stopping", completed: "Finished", failed: "Failed", stopped: "Stopped", unobserved: "Not seen", acknowledged: "Closed" }[job.state] || job.state;
 }
 /** How long the job ran, or has been running. */
@@ -99,9 +102,10 @@ export function JobTop({ job }: { job: HangarJob }) {
 
 /** One job: what was asked, how it went, what the agent did step by step, and the ways on from here — reply to keep
  *  the conversation going, run it again, open it in the app, see the drawing, or stop it. */
-export function JobDetail({ job, machine, machineName, local, busy, message, live, blocked, onStop, onAcknowledge, onOpen, onRun, onDrawing }: {
+export function JobDetail({ job, machine, machineName, local, busy, message, live, blocked, onStop, onAcknowledge, onOpen, onRun, onDrawing, onJob, continued }: {
   job: HangarJob; machine: string; machineName: string; local: boolean; busy: boolean; message: string; live: boolean; blocked: boolean;
   onStop: () => void; onAcknowledge: () => void; onOpen: () => void; onRun: (prompt: string, session: string | null) => Promise<boolean>; onDrawing: () => void;
+  onJob: (id: string) => void; continued?: string;
 }) {
   const log = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -120,11 +124,12 @@ export function JobDetail({ job, machine, machineName, local, busy, message, liv
   return <div className="jd">
     <h2 className="jd-prompt">{asked(job)}</h2>
     <div className="jv-facts"><span><ProjectEmblem id={job.repo} name={job.project} size={18} />{job.project}</span><span className={`jv-state is-${live ? "running" : job.state}`}>{jobState(job)}</span><span>{dayOf(job.startedAt)}, {new Date(job.startedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {live ? "running for " : "took "}{took(job)}</span></div>
-    {why && <p className="jd-why"><TriangleAlert size={15} aria-hidden="true" />{why}</p>}
+    {job.claudeLimit ? <ClaudeHandoff machine={machine} source={{ job: job.id }} blocked={busy || blocked} onJob={onJob} continued={continued} />
+      : why && <p className="jd-why"><TriangleAlert size={15} aria-hidden="true" />{why}</p>}
     <div className="jv-actions">
       {drawing && !live && <button className="cw-primary" onClick={onDrawing}><Network size={15} />See the drawing</button>}
       {openable && local && !live && <button className={drawing ? "" : "cw-primary"} disabled={busy} title={job.opensIn === "app" ? "Opens in the desktop app" : "The desktop app does not have this conversation, so it resumes in a terminal"} onClick={onOpen}>{job.opensIn === "app" ? `Open in ${job.provider === "codex" ? "Codex" : "Claude"}` : "Resume in a terminal"}<ArrowRight size={15} /></button>}
-      {!drawing && !reviewing && !live && job.state !== "unobserved" && <button disabled={busy || blocked} title={blocked ? "Another job is running in this project" : "Start the same task again, in a fresh conversation"} onClick={() => void onRun(job.prompt, null)}><RotateCcw size={14} />Run again</button>}
+      {!drawing && !reviewing && !job.handoff && !live && job.state !== "unobserved" && <button disabled={busy || blocked} title={blocked ? "Another job is running in this project" : "Start the same task again, in a fresh conversation"} onClick={() => void onRun(job.prompt, null)}><RotateCcw size={14} />Run again</button>}
       {job.state === "unobserved" ? <button disabled={busy} onClick={onAcknowledge}>I checked: this job is no longer running</button>
         : live && <button disabled={busy || job.state === "stopping"} onClick={onStop}><Square size={14} />{job.state === "stopping" ? "Stopping…" : "Stop this job"}</button>}
     </div>
@@ -135,7 +140,7 @@ export function JobDetail({ job, machine, machineName, local, busy, message, liv
       <div><small>{blocked ? "Another job is running in this project. Reply when it finishes." : `Runs as a new job that continues this conversation on ${machineName}.`}</small><button type="submit" className="cw-primary" disabled={busy || blocked || !reply.trim()}><Send size={14} />Send</button></div>
     </form>}
     {reviewing && job.review && <JobReview machine={machine} id={job.review} />}
-    {!openable && !live && <p className="cw-muted jd-note">{drawing ? "A drawing job is read-only: it keeps no conversation to reply to. Redraw it from the project’s Architecture tab."
+    {!openable && !live && !job.claudeLimit && <p className="cw-muted jd-note">{job.handoff ? "Codex did not record a conversation. Check the output below before starting a new task." : drawing ? "A drawing job is read-only: it keeps no conversation to reply to. Redraw it from the project’s Architecture tab."
       : reviewing ? "A review job only reads. Its findings also show on the session it reviewed, under Sessions." : "No conversation was recorded for this job, so it can only run again."}</p>}
     {!live && job.state === "failed" && <SignInNotice machine={machine} machineName={machineName} agent={agentOf(job)} compact />}
     {message && <p role="status" className="jv-message">{message}</p>}
