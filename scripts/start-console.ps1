@@ -14,7 +14,8 @@
   copy never stops anything: when it finds :8003 held in session 0 while the
   hidden task runs, it waits for the port. The hidden copy runs npm beside a
   watch, and once the desktop task is running it stops its own process tree and
-  exits 0, so Task Scheduler does not restart it. A hidden copy that starts while
+  the project engine it started (Stop-HiddenLeftovers), then exits 0, so Task
+  Scheduler does not restart it and the desktop copy starts a fresh engine. A hidden copy that starts while
   the desktop task runs exits at once, and a desktop copy that finds :8003 held
   by anything else says so and exits, as before.
 
@@ -39,7 +40,8 @@
   watches the real process rather than a launcher that exits immediately.
 
   console.log stays open for writing while npm runs, so a second copy cannot add
-  lines to it then; Write-Log retries briefly and otherwise drops the line.
+  lines to it then; Write-Log retries briefly and otherwise writes the line to
+  var/console-launcher.log.
 
   Keep this file pure ASCII: Windows PowerShell 5.1 reads a BOM-less script as
   ANSI, and a UTF-8 dash decodes into a run containing a curly quote, which
@@ -65,9 +67,11 @@ if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {
 
 function Write-Log([string]$msg) {
   $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
-  for ($i = 0; $i -lt 10; $i++) {
+  for ($i = 0; $i -lt 5; $i++) {
     try { Add-Content -Path $log -Value $line -Encoding utf8 -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 300 }
   }
+  # The other copy's npm holds console.log: keep the line beside it.
+  try { Add-Content -Path (Join-Path $varDir 'console-launcher.log') -Value $line -Encoding utf8 -ErrorAction Stop } catch { }
 }
 
 function Get-TaskState([string]$name) {
@@ -75,6 +79,22 @@ function Get-TaskState([string]$name) {
 }
 
 function Test-PortHeld { [bool](Get-NetTCPConnection -LocalPort 8003 -State Listen -ErrorAction SilentlyContinue) }
+
+# After the hidden copy stops its npm tree, whatever it started that outlived
+# that tree goes too, above all the project engine (node start-engine.mjs, py,
+# python on :7789), which the console starts detached. Only processes of this
+# checkout in session 0 whose command line this copy can read: Windows shows a
+# command line only for processes of the same logon, so nothing from another
+# logon or session is touched.
+function Stop-HiddenLeftovers {
+  $names = @('node.exe', 'py.exe', 'python.exe', 'pythonw.exe', 'cmd.exe')
+  $left = @(Get-CimInstance Win32_Process | Where-Object {
+    $_.SessionId -eq 0 -and $_.ProcessId -ne $PID -and $names -contains $_.Name.ToLower() -and
+    [string]$_.CommandLine -like "*$root*"
+  })
+  foreach ($p in $left) { & cmd.exe /c "taskkill /PID $($p.ProcessId) /T /F >nul 2>&1" }
+  return $left.Count
+}
 
 # The hidden copy steps aside when the desktop copy is already running: while
 # the hidden task keeps an At log on trigger, both fire at sign-in.
@@ -120,7 +140,8 @@ if ($hidden) {
     if ((Get-TaskState $desktopTask) -eq 'Running') {
       & cmd.exe /c "taskkill /PID $($proc.Id) /T /F >nul 2>&1"
       $null = $proc.WaitForExit(15000)
-      Write-Log 'handover: the desktop copy started - hidden copy stopped'
+      $swept = Stop-HiddenLeftovers
+      Write-Log ("handover: the desktop copy started - hidden copy stopped (and {0} leftover process(es), the engine among them)" -f $swept)
       exit 0
     }
   }

@@ -92,8 +92,8 @@ Console (desktop)" starts at logon in the signed-in session. At sign-in the
 hidden copy sees the desktop task, stops itself and frees the port, so windows
 Hangar opens (Show in Explorer, Open Draw Things) are visible again. A signed-in
 session cannot stop session-0 processes, so the hidden copy has to step aside on
-its own. After a sign-out without a restart nothing runs until the next sign-in
-or restart.
+its own, and it stops the project engine it started as it goes. After a sign-out
+without a restart nothing runs until the next sign-in or restart.
 
 Windows may ask once whether Node.js may accept connections; allow it for
 private networks. If the other computer says "Hangar did not answer", check
