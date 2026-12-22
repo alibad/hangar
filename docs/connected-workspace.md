@@ -127,6 +127,23 @@ remain on loopback. Closing the SSH tunnel makes the machine visibly
 unavailable. A tunnel connects one direction: run it on each machine to see
 both ways.
 
+## Finding what to work on
+
+The list beside World's map (**Find your next focus**) answers what to open next. It groups projects by the
+strongest reason to open each one, and a project appears once:
+
+1. **Waiting on you:** a session asked a question or is ready for review, or you left a "next" note.
+2. **Running now:** an app or a coding job is up.
+3. **This week**, **This month**, **Quiet for a month or more:** by the last session, commit or push.
+
+Uncommitted files, pushes, pulls and pull requests show on the row and never move a project up, because most
+projects have some. **Group by Island** keeps the same order inside each island. The star adds a project to Focus or
+takes it out; in Focus, quiet projects offer **Park**.
+
+Expand the list to fill the window: islands move to a rail on the left, `/` finds a project, the arrow keys move
+between rows, and a project opens beside the list. Esc closes the project, then the list. The rules are in
+`src/lib/explore.ts` (`node --test scripts/explore.test.mjs`), the view in `src/components/explore-panel.tsx`.
+
 ## What the states mean
 
 - **Running app:** Hangar observed a listening process and matched it to a project.

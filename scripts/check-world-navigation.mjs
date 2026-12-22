@@ -4,6 +4,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_CORE ? pathToFileURL(pr
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = []; page.on("pageerror", e => errors.push(String(e)));
+/** The fullest island, from the picker over the project list beside the map. */
+const pickIsland = async () => { await page.locator('.ex-island .sp-trigger').click(); await page.locator('.sp-option').nth(1).click(); };
 try {
   await page.goto(`${process.env.HANGAR_URL || "http://127.0.0.1:8003"}/#world`, { waitUntil: "domcontentloaded" });
   const element = page.locator('iframe[title^="Hangar project world"]');
@@ -16,8 +18,8 @@ try {
   await frame.waitForFunction(id => window.atlas.buildings.some(b => b.repo.id !== id && b.target.dim >= 0.9), first.id);
   assert.equal(await page.locator('.cw-map-left input[type="search"]').inputValue(), first.name, "Home must not erase a newer search");
   await page.getByRole("button", { name: "Show whole world", exact: true }).click();
-  await page.locator('.cw-island-picker button').nth(1).click();
-  assert.ok(await page.locator('.cw-island-picker button[aria-pressed="true"]').count() === 1);
+  await pickIsland();
+  assert.notEqual(await page.locator('.ex-island .sp-trigger').innerText(), "All islands");
   await page.getByRole("button", { name: "Show whole world", exact: true }).click();
   // Presentation-only synthetic work; no API call, real agent or session mutation.
   await page.evaluate(id => document.querySelector('iframe[title^="Hangar project world"]').contentWindow.postMessage({ source: "hangar", type: "work", jobs: [{ id: "visual-fixture", repo: id, provider: "codex", state: "running" }] }, location.origin), first.id);
@@ -28,7 +30,7 @@ try {
   await page.getByRole("button", { name: "Expand world", exact: true }).click();
   assert.equal(await page.locator('.connected-workspace.is-expanded').count(), 1);
   await page.getByRole("button", { name: "Exit expanded world", exact: true }).click();
-  await page.locator('.cw-island-picker button').nth(1).click();
+  await pickIsland();
   await page.waitForTimeout(1800);
   await page.screenshot({ path: 'var/fleet-qa/final-focused-world.png', fullPage: true });
   await page.getByRole("button", { name: "Show whole world", exact: true }).click();
