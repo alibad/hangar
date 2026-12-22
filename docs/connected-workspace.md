@@ -12,6 +12,13 @@ on loopback port 7789 automatically. `node scripts/start-engine.mjs` starts it
 explicitly. Set `HANGAR_ENGINE_PYTHON` to a Python executable if needed;
 `HANGAR_ENGINE_PORT` changes the engine port.
 
+The engine keeps running when Hangar restarts. After an update, Hangar notices that
+the engine's Python files in the checkout differ from the code the running engine
+reports in `/api/status`, asks it to stop (`POST /api/shutdown`, loopback only) and
+starts a fresh one. It waits while a coding job is running, so no job is left
+unobserved. An engine from before 22 December 2026 cannot be asked to stop: stop
+its `engine/main.py serve` process once by hand, or restart the computer.
+
 The first scan discovers common code folders under your home directory. Review
 `var/engine/roots.json` to choose roots, canonical root IDs, scan depth and GitHub
 owners. Run `python engine/main.py scan --local` for local-only discovery, or
@@ -273,6 +280,12 @@ button. Focus marks important work; Park means relevant but later, on the same
 category's island. Off the map hides irrelevant work from the map and ordinary
 lists; the Off the map filter lets you restore it. These actions save
 local Hangar metadata only: they never delete a checkout, GitHub repository or session.
+
+On the Hangar host, the World page lists the projects in Focus above the map, latest
+work first. Start or resume a Codex session from a row, take a project out of Focus, or
+open Pick priorities to change many at once. Focus also decides what shows in the
+Focus and Portfolio plan views in Products, the mobile app and Instagram Studio. There is
+no separate list of pinned projects.
 
 All repository tools restores Changes, Apps, All, Focus, Here, Not here, Shipped,
 Parked, Off the map and Spare folders, including rescan and Hangar's checked pull/push

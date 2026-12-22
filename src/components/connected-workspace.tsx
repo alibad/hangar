@@ -14,7 +14,7 @@ import ProjectArchitecture from "./project-architecture";
 import { mapPalette } from "@/lib/map-palette";
 import ProjectReview from "./project-review";
 import ProjectPriorityPicker from "./project-priority-picker";
-import PinnedProjects from "./pinned-projects";
+import FocusProjects from "./focus-projects";
 import { notifyPriorityChange, watchPriorityChanges } from "@/lib/project-priorities";
 import ProjectCategory from "./project-category";
 import { SearchPicker } from "./ui/search-picker";
@@ -468,7 +468,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       await json(`${prefix}/notes`, { repo: repo.id, fields });
       if (value === "hidden") setSelected(null);
       notifyPriorityChange(machine); setRemoving(null);
-      setMessage(value === "hidden" ? `${repo.name} moved off the map. Restore it from Off the map.` : `${repo.name}: ${value === "focus" ? "marked important in Focus" : value === "parked" ? "parked for later; category unchanged" : "updated; category preserved"}.`);
+      setMessage(value === "hidden" ? `${repo.name} moved off the map. Restore it from Off the map.` : `${repo.name}: ${value === "focus" ? "marked important in Focus" : value === "parked" ? "parked for later; category unchanged" : repo.attention === "focus" ? "removed from Focus; category unchanged" : "updated; category preserved"}.`);
     } catch (e) { setRemoveError((e as Error).message); setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -552,6 +552,8 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   const sideActions = (more: React.ReactNode) => <div className="cw-pane-actions">{more}
     <button className="cw-pane-expand" aria-label={paneExpanded ? "Restore side panel" : "Expand side panel"} title={paneExpanded ? "Restore panel" : "Expand panel"} aria-pressed={paneExpanded} onClick={() => setPaneExpanded(v => !v)}>{paneExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></div>;
 
+  // On this machine's World, the Focus panel holds the priorities; elsewhere the top bar does.
+  const focusPanel = view === "world" && machine === "local";
   const visibleProjects = doc?.repos.filter(r => !r.hidden) || [];
   const flaggedRepos = doc?.repos.filter(r => r.removalReview).length ?? 0;
   // Repository tools open in the side pane beside the map, like a project, not in a dialog over everything.
@@ -610,14 +612,14 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     {view === "world" && !!library?.reviewCount && <button className="cw-live-chip" onClick={() => onSelect("sessions")} title={`Sessions idle for ${library.idleDays}+ days`}>{library.reviewCount} idle sessions</button>}
     {projectView && catalogReady && <>
       <button className="cw-live-chip" onClick={() => { enterTab.current = "stepback"; onSelect("sessions"); }} title="What you are really after across your sessions, where you drifted, and what to do next"><Undo2 size={14} />Step back</button>
-      <button type="button" className="cw-live-chip" onClick={() => setPickingPriorities(true)}><Star size={15} aria-hidden="true" />Pick priorities</button>
+      {!focusPanel && <button type="button" className="cw-live-chip" onClick={() => setPickingPriorities(true)}><Star size={15} aria-hidden="true" />Pick priorities</button>}
       <button type="button" className="cw-live-chip" onClick={() => setReviewing("removal")}>
         <Flag size={15} aria-hidden="true" />Review repositories{flaggedRepos > 0 && ` · ${flaggedRepos}`}
       </button>
       {view === "projects" && toolsMenu}
     </>}
     <button className="cw-icon" onClick={reload} aria-label="Refresh connected workspace"><RefreshCw size={16} /></button></div>
-    {active && view === "world" && machine === "local" && !expanded && !error && <PinnedProjects
+    {active && focusPanel && !expanded && !error && <FocusProjects
       projects={docMachine === "local" ? doc?.repos : undefined}
       sessions={sessions}
       sessionStatus={sessionsError ? "error" : library ? "ready" : "loading"}
@@ -626,7 +628,9 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       onOpen={id => openProject(id)}
       onNew={(repo, site) => void act("open", { repo, site, with: "codex" },
         codexLauncher === "cli" ? "Opening Codex in a terminal." : "Opening a new Codex session.")}
-      onResume={session => void openSession(session.provider, session.id)} />}
+      onResume={session => void openSession(session.provider, session.id)}
+      onRemove={project => void attention(project, null)}
+      onEdit={() => setPickingPriorities(true)} />}
     {view === "world" && !error && <div className="cw-toolbar cw-world-bar">{actionCounts}</div>}
     {fleetError && <p className="cw-error" role="status">Couldn’t refresh machines. {fleetError}</p>}
     {liveError && doc && !["models", "machines"].includes(view) && <p className="cw-error" role="status">Live updates unavailable. App and job state below is the last observation.</p>}

@@ -9,7 +9,7 @@ import ts from "typescript";
 const scratch = await mkdtemp(path.join(tmpdir(), "hangar-signals-test-"));
 const source = await readFile(new URL("../src/lib/project-signals.ts", import.meta.url), "utf8");
 await writeFile(path.join(scratch, "project-signals.mjs"), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
-const { yourTurn, leftOff, suggestIslands } = await import(pathToFileURL(path.join(scratch, "project-signals.mjs")));
+const { yourTurn, leftOff, suggestIslands, byRecentWork } = await import(pathToFileURL(path.join(scratch, "project-signals.mjs")));
 test.after(() => rm(scratch, { recursive: true, force: true }));
 
 const session = (key, fields = {}) => ({ key, id: key, provider: "claude", title: `Work ${key}`, activityAt: "2026-11-01T10:00:00Z", archived: false, unread: false, status: null, projects: [{ id: "web", name: "web", evidence: "edit-tool" }], ...fields });
@@ -74,4 +74,22 @@ test("islands: the nearest folder with two sorted projects decides, and must mos
   ]);
   // A folder that disagrees stops the search: it does not climb past it to a folder that agrees.
   assert.deepEqual(suggestIslands([...repos, repo("q4", "rts", "hq/q4"), repo("q5", "rts", "hq/q5")], islands).map(g => g.island), ["rts"]);
+});
+
+test("recent work: the newest session or commit comes first, a sweep across projects counts least, then names decide", () => {
+  const touched = (...ids) => ids.map(id => ({ id, name: id, evidence: "edit-tool" }));
+  const repos = [
+    repo("beta", "quest", "beta"), repo("alpha", "quest", "alpha"),
+    repo("pushed", "quest", null, { lastActivity: "2026-11-03T10:00:00Z" }),
+    repo("worked", "quest", "worked", { lastActivity: "2026-10-01T10:00:00Z" }),
+    repo("swept", "quest", "swept"),
+  ];
+  const sessions = [
+    session("work", { activityAt: "2026-11-04T10:00:00Z", projects: touched("worked") }),
+    session("focused", { activityAt: "2026-11-02T10:00:00Z", projects: touched("swept") }),
+    session("sweep", { activityAt: "2026-11-05T10:00:00Z", projects: touched("swept", "a", "b", "c") }),
+    session("archived", { activityAt: "2026-11-06T10:00:00Z", archived: true, projects: touched("beta") }),
+  ];
+  assert.deepEqual(byRecentWork(repos, sessions).map(r => r.id), ["worked", "pushed", "swept", "alpha", "beta"]);
+  assert.equal(repos[0].id, "beta", "the list passed in keeps its order");
 });
