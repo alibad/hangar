@@ -753,6 +753,27 @@ class IndependentEngine(unittest.TestCase):
         self.assertTrue(list((self.bundle / "var/engine/machines").glob("*.json")))
         self.assertFalse((self.bundle / "engine/world/atlas.json").exists())
 
+    def test_status_reports_the_code_it_runs(self):
+        status = self.read("/api/status")
+        self.assertRegex(status["code"], r"^[0-9a-f]{16}$")
+        self.assertIs(status["busy"], False)
+        # The same value the checkout's files give, which is what Hangar compares it with.
+        found = subprocess.run([sys.executable, "-c", "from hangar_engine import fingerprint; print(fingerprint.code())"],
+                               cwd=self.bundle / "engine", env=self.env, capture_output=True, text=True, check=True)
+        self.assertEqual(status["code"], found.stdout.strip())
+
+    def test_zz_an_idle_engine_stops_when_hangar_asks(self):
+        # Last in this class: the engine is gone afterwards.
+        request = urllib.request.Request(self.base + "/api/shutdown", data=b"{}", method="POST",
+                                         headers={"X-Hangar": "1", "Content-Type": "application/json"})
+        refused = urllib.request.Request(self.base + "/api/shutdown", data=b"{}", method="POST", headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(refused, timeout=10)
+        self.assertEqual(caught.exception.code, 403)
+        with urllib.request.urlopen(request, timeout=10) as response:
+            self.assertEqual(json.load(response), {"stopping": True})
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
     def test_world_assets_are_bundled(self):
         for path in ("/index.html", "/js/main.js", "/js/project-pane.js", "/css/atlas.css", "/vendor/three/build/three.module.min.js"):
             with urllib.request.urlopen(self.base + path) as response:

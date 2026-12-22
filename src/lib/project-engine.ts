@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { isHostedRuntime } from "./runtime";
+import { engineCode } from "./engine-code";
 
 export function engineAddress(): string {
   const port = Number(process.env.HANGAR_ENGINE_PORT || 7789);
@@ -11,7 +12,36 @@ export function engineAddress(): string {
 const runtime = globalThis as typeof globalThis & {
   hangarEngineStarting?: Promise<string>;
   hangarEngineReady?: { base: string; until: number };
+  hangarEngineAsked?: number;
 };
+
+type EngineStatus = { protocol: string; code?: string | null; busy?: boolean };
+
+/**
+ * The engine outlives Hangar's own restarts and updates, so after an update it can still run the code it started with,
+ * and the newer Hangar asks it for things it does not have (one update left a Work view failing with AttributeError
+ * until someone stopped the old engine by hand). When the checkout's engine code differs from what the running engine
+ * reports, and it runs no coding job, ask it to stop so a fresh one starts. An engine with a job keeps running and is
+ * replaced later; one too old to stop on request is kept, and asked again at most once a minute.
+ */
+async function stopIfStale(base: string, status: EngineStatus, read: () => Promise<EngineStatus | null>): Promise<boolean> {
+  let current: string;
+  try { current = engineCode(join(process.cwd(), "engine")); } catch { return false; }
+  // null: that engine could not read its own files, so a new one would not either. Leave it.
+  if (status.code === null || status.code === current || status.busy) return false;
+  if ((runtime.hangarEngineAsked ?? 0) > Date.now() - 60000) return false;
+  runtime.hangarEngineAsked = Date.now();
+  try {
+    const response = await fetch(`${base}/api/shutdown`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(2000),
+      headers: { "Content-Type": "application/json", "X-Hangar": "1" }, body: "{}" });
+    if (!response.ok) return false;
+  } catch { return false; }
+  for (let i = 0; i < 40; i++) {
+    if (!(await read().catch(() => null))) return true;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return false;
+}
 
 /** Start the bundled engine on demand, once across simultaneous requests/HMR. */
 export async function ensureProjectEngine(): Promise<string> {
@@ -20,20 +50,22 @@ export async function ensureProjectEngine(): Promise<string> {
   // A World frame loads many modules at once. Share a recent health check
   // across their requests so the checks don't crowd out the modules themselves.
   if (runtime.hangarEngineReady?.base === base && runtime.hangarEngineReady.until > Date.now()) return base;
-  async function ready() {
+  async function read(): Promise<EngineStatus | null> {
     try {
       const response = await fetch(`${base}/api/status`, { cache: "no-store", signal: AbortSignal.timeout(700) });
       const status = await response.json().catch(() => null);
       if (!response.ok || status?.protocol !== "hangar-engine-v1") throw new Error("Another service owns Hangar's engine port. Set HANGAR_ENGINE_PORT to a free port.");
-      return true;
+      return status as EngineStatus;
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("Another service")) throw error;
-      return false;
+      return null;
     }
   }
+  const ready = async () => !!(await read());
   if (!runtime.hangarEngineStarting) {
     runtime.hangarEngineStarting = (async () => {
-      if (await ready()) return base;
+      const running = await read();
+      if (running && !(await stopIfStale(base, running, read))) return base;
       const logs = join(process.cwd(), "var"); mkdirSync(logs, { recursive: true });
       const log = openSync(join(logs, "engine.log"), "a");
       let failed = false;
