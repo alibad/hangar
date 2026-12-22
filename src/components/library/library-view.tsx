@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { ArrowUpRight, CalendarDays, Database, Film, FolderOpen, Image as ImageIcon, Layers, LoaderCircle, Pause, Play, RefreshCw, Search, Sparkles, X, type LucideIcon } from "lucide-react";
+import { SearchPicker } from "@/components/ui/search-picker";
 import { useTabActive } from "@/components/tab-pane";
 import { onLibraryNav, openLibrary, takeLibraryNav, type LibraryNav } from "@/lib/library-nav";
 import { DATES, fileUrl, hueOf, KIND_ICON, KIND_LABEL, nowPlaying, num, playSound, previewUrl, STATUS_LABEL, stopSound, STUDIO_LABEL, titleCase, type Facet, type LibraryFilter, type LibraryItem, type Summary } from "./library-shared";
@@ -227,13 +228,10 @@ export default function LibraryView({ lock, compact = false, refreshKey }: { loc
               <i className="lib-dot" style={{ background: `hsl(${hueOf(f.value)} 60% 55%)` }} />{f.value}
             </Chip>
           ))}
-          <label className={`lib-chip lib-when ${effective.days ? "is-on" : ""}`}>
-            <CalendarDays size={13} aria-hidden="true" />
-            <select value={effective.days ?? ""} onChange={(e) => setFilter((f) => ({ ...f, days: Number(e.target.value) || undefined }))} aria-label="When">
-              <option value="">Any time</option>
-              {DATES.map(([label, days]) => <option key={days} value={days}>{label}</option>)}
-            </select>
-          </label>
+          <SearchPicker compact label="When" value={String(effective.days ?? "")}
+            options={[{ id: "", label: "Any time", icon: <CalendarDays size={14} /> },
+              ...DATES.map(([label, days]) => ({ id: String(days), label, icon: <CalendarDays size={14} /> }))]}
+            onChange={(value) => setFilter((previous) => ({ ...previous, days: Number(value) || undefined }))} />
           {filtered && <button type="button" className="lib-clear" onClick={() => { setFilter({}); setText(""); }}><X size={13} /> Clear</button>}
         </nav>
       )}

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme, WORLD_STYLES, type WorldStyle } from "@/components/theme-provider";
 import { THEMES } from "@/lib/themes";
+import { SearchPicker } from "@/components/ui/search-picker";
 import { Check } from "lucide-react";
 
 export function ThemePicker() {
@@ -12,10 +13,10 @@ export function ThemePicker() {
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest(".sp-popup"))) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest(".sp-popup"))) setOpen(false);
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -44,12 +45,11 @@ export function ThemePicker() {
       {open && (
         <div className="absolute right-0 mt-2 w-64 rounded-xl border border-gray-700 bg-gray-900 p-1.5 z-50 shadow-xl">
           <p className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-500">World style</p>
-          <label className="block px-2 pb-3">
-            <span className="sr-only">World style</span>
-            <select value={worldStyle} onChange={event => setWorldStyle(event.target.value as WorldStyle)} className="w-full rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-xs text-gray-100">
-              {WORLD_STYLES.map(style => <option key={style.id} value={style.id}>{style.name}</option>)}
-            </select>
-          </label>
+          <div className="px-2 pb-3">
+            <SearchPicker compact label="World style" value={worldStyle}
+              options={WORLD_STYLES.map((style) => ({ id: style.id, label: style.name }))}
+              onChange={(style) => setWorldStyle(style as WorldStyle)} />
+          </div>
           <p className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-500">Colour theme</p>
           {THEMES.map(t => (
             <button
