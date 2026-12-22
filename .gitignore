@@ -46,3 +46,6 @@ public/walkthroughs/
 next-env.d.ts
 # The Products board's list of this machine's apps (see config/products.example.json).
 /config/products.local.json
+
+# Staged local console builds must stay out of Tailwind source discovery.
+.ig-next/

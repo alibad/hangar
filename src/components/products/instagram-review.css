@@ -1,0 +1,385 @@
+.igr {
+  --review-well: color-mix(in oklab, var(--workspace-inset) 60%, var(--bg));
+  --review-accent: color-mix(in oklab, var(--hangar-primary) 70%, var(--fg));
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-block: 12px;
+}
+.igr-toolbar,
+.igr-spread,
+.igr-progress,
+.igr-brand,
+.igr-filters,
+.igr-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.igr-toolbar,
+.igr-spread {
+  justify-content: space-between;
+}
+.igr-search {
+  position: relative;
+  flex: 1 1 236px;
+  max-width: 340px;
+}
+.igr-search > svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 12px;
+  color: var(--muted);
+}
+.ig .igr-search input[type="search"] {
+  padding-inline-start: 36px;
+}
+.igr-filters {
+  gap: 4px;
+}
+.ig .igr-filters button:not(.sp-trigger) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 6px 9px;
+}
+.ig .igr-filters button:not(.sp-trigger):is(:hover, [aria-pressed="true"]) {
+  color: var(--review-accent);
+  background: var(--wash);
+  border-color: color-mix(in oklab, var(--hangar-primary) 30%, transparent);
+}
+.igr-filters button span,
+.igr-progress small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.igr-filters button span {
+  font-weight: 450;
+}
+.igr-layout {
+  display: grid;
+  grid-template-columns: clamp(228px, 25cqw, 318px) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.igr-list {
+  display: grid;
+  gap: 6px;
+  padding: 3px;
+  max-height: clamp(440px, 78dvh, 840px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ig .igr-list button:not(.sp-trigger) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  text-align: start;
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  border-radius: 14px;
+}
+.ig .igr-list button[aria-current="true"]:not(.sp-trigger) {
+  background: var(--wash);
+  border-color: var(--hangar-primary);
+  box-shadow: inset 3px 0 var(--hangar-primary);
+}
+.igr-list-copy,
+.igr-stack,
+.igr-content,
+.igr-pane {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 14px;
+}
+.igr-list-copy {
+  gap: 5px;
+}
+.igr-list-copy > strong {
+  font-size: 14px;
+}
+.igr-list-copy > span:first-of-type {
+  display: -webkit-box;
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.igr-status {
+  --tone: var(--pr-people);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.25;
+  background: color-mix(in oklab, var(--tone) 14%, var(--bg));
+  color: var(--fg);
+  font-weight: 570;
+}
+.igr-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.igr-status:is([data-label="Content approved"], [data-label="Recorded"], [data-label="Published"]) {
+  --tone: var(--pr-ok);
+}
+.igr-status:is([data-label="Changes requested"], [data-label="Needs video"]) {
+  --tone: var(--pr-new);
+}
+.igr-status:is([data-label="Blocked"], [data-label="Failed"], [data-label="Check receipt"]) {
+  --tone: var(--pr-fail);
+}
+.igr-status:is([data-label="Queued"], [data-label="Sending"], [data-label="Scheduled"]) {
+  --tone: var(--pr-release);
+}
+.igr-pane {
+  padding: clamp(14px, 2cqw, 26px);
+  border: 1px solid var(--edge);
+  border-radius: 19px;
+  background: var(--bg);
+  gap: 20px;
+}
+.igr-pane > header {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 14px;
+}
+.igr-jump {
+  display: none;
+}
+.igr-brand {
+  min-width: 0;
+}
+.igr-brand h4 {
+  overflow-wrap: anywhere;
+}
+.ig .igr-progress button:not(.sp-trigger) {
+  padding-inline: 8px;
+  min-width: 36px;
+}
+.igr-content {
+  grid-template-columns: minmax(185px, 38%) minmax(0, 1fr);
+  gap: clamp(18px, 2.4cqw, 32px);
+}
+.igr-media {
+  width: min(100%, 350px);
+  justify-self: center;
+  gap: 10px;
+}
+.igr-media video {
+  display: block;
+  border-radius: 15px;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #0d1523;
+  object-fit: contain;
+}
+.igr-media small,
+.igr-media a,
+.igr-link {
+  font-size: 12px;
+}
+.igr a > svg,
+.igr summary > svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.ig .igr-caption {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.igr-notice {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--wash);
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.igr-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--review-accent);
+}
+.ig p.igr-notice {
+  color: var(--fg);
+}
+.igr-warning {
+  background: color-mix(in oklab, var(--pr-new) 13%, var(--bg));
+}
+.igr-warning > svg {
+  color: color-mix(in oklab, var(--pr-new) 62%, var(--fg));
+}
+.igr-notice p {
+  margin-top: 3px;
+}
+.igr-actions {
+  gap: 10px;
+}
+.igr-actions p {
+  margin-top: 4px;
+}
+.igr-actions form {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--review-well);
+}
+.igr-feedback,
+.igr-history {
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+}
+.igr-history > div {
+  padding-top: 12px;
+}
+.ig .igr-history[open] .igr-caption {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.igr-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 14px;
+  background: var(--review-well);
+  color: var(--muted);
+  text-align: center;
+  border-radius: 14px;
+}
+.igr-dialog {
+  margin: auto;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 24px 72px #0005;
+  padding: clamp(16px, 3vw, 28px);
+}
+.igr-dialog::backdrop {
+  background: #070d1c99;
+}
+.ig .igr-dialog h3 {
+  font-size: 21px;
+}
+.igr-confirm-cut {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--review-well);
+}
+.igr-dialog .ig-buttons {
+  justify-content: flex-end;
+}
+@container (max-width: 980px) {
+  .igr-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .igr-list,
+  .igr-brand {
+    display: none;
+  }
+  .igr-jump {
+    display: block;
+    flex: 1 1 225px;
+    min-width: 0;
+  }
+  .igr-jump .sp-label {
+    display: none;
+  }
+  .igr-search {
+    max-width: none;
+  }
+}
+@container (max-width: 610px) {
+  .igr-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .igr-media {
+    width: min(100%, 295px);
+  }
+  .igr-media video {
+    width: min(100%, 31dvh);
+    justify-self: center;
+  }
+  .igr-progress {
+    margin-inline-start: auto;
+  }
+  .ig .igr-caption {
+    font-size: 14px;
+  }
+  .ig .igr-filters button:not(.sp-trigger) {
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+  .ig .igr input:not([type="checkbox"]),
+  .ig .igr textarea {
+    font-size: 16px;
+  }
+}
+.igr-series {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.igr-episodes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.ig .igr-episodes button:not(.sp-trigger) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  text-align: left;
+  justify-content: flex-start;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.ig .igr-episodes button[aria-pressed="true"]:not(.sp-trigger) {
+  background: var(--wash);
+  color: var(--fg);
+  border-color: var(--hangar-primary);
+  box-shadow: inset 0 3px var(--hangar-primary);
+}
+.igr-episodes small {
+  font-size: 11px;
+  font-weight: 500;
+}
+@container (max-width: 970px) {
+  .igr-episodes {
+    grid-template-columns: repeat(5, minmax(128px, 1fr));
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 6px;
+  }
+  .igr-episodes button {
+    scroll-snap-align: start;
+  }
+}
