@@ -18,7 +18,7 @@ import path from "node:path";
 import { DATA_DIR } from "@/lib/db";
 import { ANALYTICS_SCOPE, analyticsAccessToken } from "@/lib/products-analytics-auth";
 import {
-  buildProducts, type AnalyticsProperty, type ConfigProduct, type ProductsConfig, type RepoFeedback, type VercelDeployment, type VercelProject,
+  buildProducts, orLast, type AnalyticsProperty, type ConfigProduct, type LastRead, type ProductsConfig, type RepoFeedback, type VercelDeployment, type VercelProject,
 } from "@/lib/products-build";
 import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ProductsResponse, type ReleaseState, type SourceState } from "@/lib/products-shared";
 import groups from "../../config/product-groups.json";
@@ -26,7 +26,9 @@ import editions from "../../config/product-editions.json";
 
 const CONFIG_FILE = process.env.HANGAR_PRODUCTS_CONFIG || path.join(process.cwd(), "config", "products.local.json");
 const CACHE_FILE = path.join(DATA_DIR, "products.json");
+const READS_FILE = path.join(DATA_DIR, "products-reads.json");
 const FRESH_MS = 60 * 60_000;
+const RETRY_MS = 5 * 60_000; // when GitHub or Vercel did not answer
 export const SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 
@@ -388,6 +390,12 @@ async function siteIcon(domain: string): Promise<string | null> {
 
 const failed = (e: unknown): SourceState => ({ ok: false, state: "error", message: (e as Error)?.message?.slice(0, 300) || "failed" });
 
+/** The last good answers, which name every product's sites. Analytics is left out: its weekly totals would go stale unseen. */
+type LastReads = {
+  vercel?: LastRead<{ projects: VercelProject[]; failures: VercelDeployment[]; releases: VercelDeployment[] }>;
+  github?: LastRead<{ owner: string; repos: RepoFeedback[] }>;
+};
+
 async function build(): Promise<ProductsReport> {
   const config = productsConfig();
   const now = Date.now();
@@ -415,27 +423,32 @@ async function build(): Promise<ProductsReport> {
   const analytics = analyticsProperties();
   const [v, g, a] = await Promise.allSettled([vercel, github, analytics]);
 
+  const last = readJson<LastReads>(READS_FILE) ?? {};
+  const reads: LastReads = { vercel: orLast(v, last.vercel, stamp()), github: orLast(g, last.github, stamp()) };
   const sources: ProductsReport["sources"] = {
-    vercel: v.status === "fulfilled" ? { ok: true, at: stamp(), message: `${v.value.projects.length} projects` } : failed(v.reason),
-    github: g.status === "fulfilled" ? { ok: true, at: stamp(), message: `${g.value.repos.filter((r) => r.hasFeedback).length} repositories take feedback` } : failed(g.reason),
+    vercel: v.status === "fulfilled" ? { ok: true, at: stamp(), message: `${v.value.projects.length} projects` } : { ...failed(v.reason), at: reads.vercel?.at },
+    github: g.status === "fulfilled" ? { ok: true, at: stamp(), message: `${g.value.repos.filter((r) => r.hasFeedback).length} repositories take feedback` } : { ...failed(g.reason), at: reads.github?.at },
     analytics: a.status === "fulfilled"
       ? { ok: true, state: "ok", at: stamp(), message: `${a.value.length} Analytics properties` }
       : a.reason instanceof NeedsOwner ? a.reason.state : failed(a.reason),
   };
 
   const built = buildProducts({
-    config: { ...config, githubOwner: g.status === "fulfilled" ? g.value.owner : config.githubOwner },
-    projects: v.status === "fulfilled" ? v.value.projects : [],
-    failures: v.status === "fulfilled" ? v.value.failures : [],
-    releases: v.status === "fulfilled" ? v.value.releases : [],
-    repos: g.status === "fulfilled" ? g.value.repos : [],
+    config: { ...config, githubOwner: reads.github?.value.owner ?? config.githubOwner },
+    projects: reads.vercel?.value.projects ?? [],
+    failures: reads.vercel?.value.failures ?? [],
+    releases: reads.vercel?.value.releases ?? [],
+    repos: reads.github?.value.repos ?? [],
     properties: a.status === "fulfilled" ? a.value : [],
     now,
   });
+  // A site that doesn't answer keeps the icon it last declared.
+  const icons = new Map(cached()?.products.map((p) => [p.domain, p.icon]));
   const live = built.products.filter((p) => p.domain && !p.domain.endsWith(".vercel.app"));
   for (let i = 0; i < live.length; i += 8) {
-    await Promise.all(live.slice(i, i + 8).map(async (p) => { p.icon = await siteIcon(p.domain!); }));
+    await Promise.all(live.slice(i, i + 8).map(async (p) => { p.icon = await siteIcon(p.domain!) ?? icons.get(p.domain) ?? null; }));
   }
+  await writeJson(READS_FILE, reads);
   return { schema: PRODUCTS_SCHEMA, generatedAt: new Date(now).toISOString(), ...built, sources, configured: config.configured };
 }
 
@@ -444,30 +457,41 @@ let inflight: Promise<ProductsReport> | null = null;
 function refresh(): Promise<ProductsReport> {
   inflight ??= build()
     .then(async (report) => {
-      await fsp.mkdir(path.dirname(CACHE_FILE), { recursive: true });
-      await fsp.writeFile(CACHE_FILE, JSON.stringify(report));
+      await writeJson(CACHE_FILE, report);
       return report;
     })
     .finally(() => { inflight = null; });
   return inflight;
 }
 
-function cached(): ProductsReport | null {
+function readJson<T>(file: string): T | null {
   try {
-    const report = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8")) as ProductsReport;
-    return report.schema === PRODUCTS_SCHEMA ? report : null;
+    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
   } catch {
     return null;
   }
 }
 
+/** Written beside the file, then renamed over it, so a full disk can't leave half a report behind. */
+async function writeJson(file: string, value: unknown) {
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await fsp.writeFile(`${file}.tmp`, JSON.stringify(value));
+  await fsp.rename(`${file}.tmp`, file);
+}
+
+function cached(): ProductsReport | null {
+  const report = readJson<ProductsReport>(CACHE_FILE);
+  return report?.schema === PRODUCTS_SCHEMA ? report : null;
+}
+
 /**
- * The last report when it is under an hour old. An older one (or force) comes back at once marked refreshing while
- * a new one is built; the page asks again until it is done. `wait` waits for the new one instead (the MCP tool).
+ * The last report when it is under an hour old, or five minutes when GitHub or Vercel did not answer. An older one
+ * (or force) comes back at once marked refreshing while a new one is built; the page asks again until it is done.
+ * `wait` waits for the new one instead (the MCP tool).
  */
 export async function productsReport({ force = false, wait = false } = {}): Promise<ProductsResponse> {
   const last = cached();
-  const fresh = !!last && Date.now() - Date.parse(last.generatedAt) < FRESH_MS;
+  const fresh = !!last && Date.now() - Date.parse(last.generatedAt) < (last.sources.vercel.ok && last.sources.github.ok ? FRESH_MS : RETRY_MS);
   if (last && fresh && !force) return { ...last, refreshing: !!inflight, stale: false };
   if (last && !wait) {
     void refresh().catch(() => { /* the next request tries again */ });

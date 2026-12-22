@@ -55,6 +55,14 @@ export type RepoFeedback = {
 
 export type AnalyticsProperty = { id: string; name: string; hosts: string[]; week: number | null; previous: number | null };
 
+/** What a source last answered, and when. */
+export type LastRead<T> = { at: string; value: T };
+
+/** This read, or the last good one when it failed: a source that is briefly out of reach must not empty the board. */
+export function orLast<T>(read: PromiseSettledResult<T>, last: LastRead<T> | undefined, at: string): LastRead<T> | undefined {
+  return read.status === "fulfilled" ? { at, value: read.value } : last;
+}
+
 export type BuildInput = {
   config: ProductsConfig;
   projects: VercelProject[];

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { localRequestAllowed, validatePeer, atlasPathAllowed } from "../src/lib/fleet-policy.ts";
+import { localRequestAllowed, validatePeer, atlasPathAllowed, peerPageError } from "../src/lib/fleet-policy.ts";
 
 const request = (host, headers = {}, method = "GET") => new Request(`http://${host}/api/fleet`, { method, headers: { host, ...headers } });
 test("fleet rejects hosted, cross-origin, rebinding and mutations without intent", () => {
@@ -46,4 +46,10 @@ test("Atlas bridge is an allowlist, not an arbitrary filesystem or URL proxy", (
 test("peer configuration only accepts a loopback port and safe SSH display alias", () => {
   assert.deepEqual(validatePeer({ id: "laptop", name: "Laptop", port: 18003, sshAlias: "my-laptop" }), { id: "laptop", name: "Laptop", port: 18003, sshAlias: "my-laptop" });
   for (const patch of [{ id: "local" }, { port: -1 }, { port: 7788 }, { port: "http://host" }, { sshAlias: "host; rm" }, { id: "../foo" }]) assert.throws(() => validatePeer({ id: "laptop", name: "Laptop", port: 18003, ...patch }));
+});
+
+test("a web page from another Hangar is reported as its error page, never parsed as data", () => {
+  assert.match(peerPageError("betenshi", 500, "text/html; charset=utf-8"), /^Hangar on betenshi answered with an error page instead of data \(HTTP 500\)/);
+  assert.match(peerPageError("betenshi", 200, "TEXT/HTML"), /HTTP 200/);
+  for (const type of ["application/json", "application/json; charset=utf-8", "image/svg+xml", "", null]) assert.equal(peerPageError("betenshi", 500, type), null, String(type));
 });

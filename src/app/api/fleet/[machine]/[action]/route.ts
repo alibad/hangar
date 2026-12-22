@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { atlasBase, fleetGuard, peerBase } from "@/lib/fleet";
+import { peerPageError } from "@/lib/fleet-policy";
 import { getHost } from "@/lib/host";
 import { getCatalogue } from "@/lib/providers";
 import type { NextRequest } from "next/server";
@@ -15,6 +16,8 @@ export async function GET(request: Request, context: Context) {
   try {
     if (machine !== "local") {
       const response = await fetch(`${await peerBase(machine)}/api/fleet/local/${action}`, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const page = peerPageError(machine, response.status, response.headers.get("content-type"));
+      if (page) { await response.body?.cancel().catch(() => {}); return Response.json({ error: page }, { status: 502, headers: { "Cache-Control": "no-store" } }); }
       return new Response(response.body, { status: response.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
     if (action === "models") return Response.json(await getCatalogue());
@@ -40,6 +43,8 @@ export const POST = withTraffic(async (request: NextRequest, context: Context) =
     if (machine !== "local") {
       const remote = await fetch(`${await peerBase(machine)}/api/fleet/local/inference`, { method: "POST", redirect: "error", signal,
         headers: { "Content-Type": "application/json", "X-Hangar": "1", "X-Source": "hangar-fleet" }, body: JSON.stringify({ model: body.model, prompt: body.prompt }) });
+      const page = peerPageError(machine, remote.status, remote.headers.get("content-type"));
+      if (page) { await remote.body?.cancel().catch(() => {}); throw new Error(page); }
       const data = await remote.json();
       describeCall(request, { model: body.model, prompt: body.prompt, response: data.content ?? null, error: data.error ?? null });
       return Response.json(data, { status: remote.status, headers: { [TARGET_HEADER]: `machine:${machine}` } });

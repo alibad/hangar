@@ -10,7 +10,7 @@ const scratch = await mkdtemp(path.join(tmpdir(), "hangar-products-test-"));
 const source = await readFile(new URL("../src/lib/products-build.ts", import.meta.url), "utf8");
 const handstandGroups = await readFile(new URL("../config/product-groups.json", import.meta.url), "utf8");
 await writeFile(path.join(scratch, "products-build.mjs"), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
-const { buildProducts, primaryDomain, prettyName } = await import(pathToFileURL(path.join(scratch, "products-build.mjs")));
+const { buildProducts, orLast, primaryDomain, prettyName } = await import(pathToFileURL(path.join(scratch, "products-build.mjs")));
 test.after(() => rm(scratch, { recursive: true, force: true }));
 
 const NOW = Date.parse("2026-11-08T12:00:00Z");
@@ -185,4 +185,15 @@ test("an unlinked card can use a saved island and a linked World project takes p
   assert.equal(result[1].products[0], grouped);
   islands[0].hidden = true;
   assert.equal(lib.productsByIsland([solo], atlas)[0].id, "unlinked-products");
+});
+
+test("a source that fails to answer keeps every product's last known site", () => {
+  const good = { at: daysAgo(1), value: { projects: [project("p1", "plan", "me/plan", ["plans.test"])] } };
+  const down = { status: "rejected", reason: new Error("offline") };
+  const kept = orLast(down, good, daysAgo(0));
+  assert.equal(kept, good);
+  const [plan] = buildProducts({ ...base, config: config({ plan: { vercel: ["plan"] } }), projects: kept.value.projects }).products;
+  assert.equal(plan.domain, "plans.test");
+  assert.equal(orLast(down, undefined, daysAgo(0)), undefined);
+  assert.deepEqual(orLast({ status: "fulfilled", value: 1 }, good, daysAgo(0)), { at: daysAgo(0), value: 1 });
 });
