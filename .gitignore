@@ -9,6 +9,10 @@ node_modules/
 
 # Runtime state, not source
 var/
+/public/go/
+/public/go.html
+/public/go.webmanifest
+/public/go-worker.js
 __pycache__/
 
 # Ad-hoc dev-server redirects. The task logs to var/console.log (rotated).

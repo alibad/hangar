@@ -93,6 +93,8 @@ export function middleware(req: NextRequest) {
   // Skip: the /api/traffic ingest channel; qwen generate/edit (they self-report a
   // real response status via withTraffic); and the dashboard's own status polling.
   const skip =
+    pathname === "/api/mobile/pair" ||
+    (req.method === "GET" && pathname.startsWith("/api/mobile")) ||
     pathname.startsWith("/api/planquest/") ||
     (req.method === "GET" && ((pathname.startsWith("/api/atlas/") || pathname.startsWith("/api/world/")) || pathname.startsWith("/api/fleet"))) ||
     // One Library page asks for a hundred posters; that is browsing, not traffic.
@@ -128,5 +130,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|go(?:$|[.]html$|[.]webmanifest$|-worker[.]js$|/app[.](?:js|css)$|/licenses[.]txt$)).*)"],
 };

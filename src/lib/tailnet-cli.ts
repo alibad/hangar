@@ -12,7 +12,7 @@ const PLACES = process.platform === "win32" ? [join(process.env.ProgramFiles || 
   : ["/usr/bin/tailscale", "/usr/local/bin/tailscale", "/usr/sbin/tailscale"];
 
 /** Tailscale's command, or the bare name to look up on PATH when it sits in none of the usual places. */
-function command(): string {
+export function tailscaleCommand(): string {
   const set = process.env.HANGAR_TAILSCALE;
   return set || PLACES.find(existsSync) || "tailscale";
 }
@@ -20,7 +20,7 @@ function command(): string {
 type Ran = { out: string; missing: boolean };
 function run(args: string[]): Promise<Ran> {
   return new Promise(resolve => {
-    execFile(command(), args, { timeout: 5000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+    execFile(tailscaleCommand(), args, { timeout: 5000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
       resolve({ out: String(stdout || ""), missing: (error as NodeJS.ErrnoException | null)?.code === "ENOENT" });
     });
   });
@@ -46,11 +46,13 @@ export function tailnet(fresh = false): Promise<Tailnet> {
 
 const callers = new Map<string, { at: number; value: { name: string } | null }>();
 /** The owner's computer at this address, or null. Asked of Tailscale itself, never taken from the request. */
-export async function tailnetWhois(ip: string): Promise<{ name: string } | null> {
+export async function tailnetWhois(ip: string, fresh = false): Promise<{ name: string; phone: boolean } | null> {
   if (!isTailnetIp(ip)) return null;
+  const net = await tailnet(fresh);
+  const phone = !!net.phones?.some(p => p.ip === ip);
+  if (!net.self || net.state !== "running" || (!phone && !net.devices.some(p => p.ip === ip))) return null;
   const known = callers.get(ip);
-  if (known && Date.now() - known.at < (known.value ? 60000 : 8000)) return known.value;
-  const net = await tailnet();
+  if (!fresh && known && Date.now() - known.at < 6000) return known.value && { ...known.value, phone };
   let value: { name: string } | null = null;
   if (net.state === "running" && net.self) {
     const { out } = await run(["whois", "--json", ip]);
@@ -58,7 +60,7 @@ export async function tailnetWhois(ip: string): Promise<{ name: string } | null>
   }
   if (callers.size > 64) callers.clear();
   callers.set(ip, { at: Date.now(), value });
-  return value;
+  return value && { ...value, phone };
 }
 
 /**

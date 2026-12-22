@@ -47,7 +47,7 @@ export function ensureGate(): Promise<GateStatus> {
     if (!on || !ip) { closeGate(); return { on, listening: false, error: on ? "Tailscale is not connected on this computer." : "" }; }
     if (held.hangarGate?.ip === ip && held.hangarGate.server.listening) return { on, listening: true, error: "" };
     closeGate();
-    const server = createGate({ caller: address => tailnetWhois(address), decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } });
+    const server = createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } });
     try {
       await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(GATE_PORT, ip, () => { server.off("error", reject); resolve(); }); });
     } catch (error) {

@@ -15,5 +15,6 @@ export async function register() {
     // If the owner let their other computers in over Tailscale, that door opens again with the console, not only
     // when someone next looks at Machines. It must never stop the console from starting.
     await import("./lib/tailnet").then(tailnet => tailnet.ensureGate()).catch(() => { /* Machines shows why. */ });
+    await import("./lib/mobile-relay").then(relay => relay.ensureRelay()).catch(() => {});
   }
 }

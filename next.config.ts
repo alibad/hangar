@@ -65,7 +65,21 @@ function detectImageRuntime(hostId: string): string {
  */
 const nextConfig: NextConfig = {
   // Verify a production build without replacing a live console preview cache.
+  experimental: { proxyClientMaxBodySize: "64mb" },
   distDir: process.env.HANGAR_BUILD_DIR || ".next",
+  async rewrites() {
+    return [{ source: "/go", destination: "/go.html" }];
+  },
+  async headers() {
+    const headers = [
+      { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src wss://*.ts.net:8443; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+    ];
+    return ["/go", "/go.html", "/go.webmanifest", "/go-worker.js", "/go/:asset"].map(source => ({ source, headers }));
+  },
   env: {
     NEXT_PUBLIC_HOST_ID: detectHostId(),
     NEXT_PUBLIC_IMAGE_RUNTIME: detectImageRuntime(detectHostId()),
@@ -83,7 +97,7 @@ const nextConfig: NextConfig = {
   // with "missing field `napi_versions`" before it emits anything. Turbopack
   // traces the package even though it's listed as external, so the build script
   // passes --webpack. Dev still uses Turbopack, which doesn't hit this path.
-  serverExternalPackages: ["duckdb"],
+  serverExternalPackages: ["duckdb", "ws", "web-push"],
 };
 
 export default nextConfig;

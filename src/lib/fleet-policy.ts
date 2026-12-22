@@ -41,7 +41,7 @@ export function isTailnetIp(ip: unknown): ip is string {
 
 export type TailnetState = "missing" | "off" | "signin" | "approval" | "running";
 export type TailnetDevice = { name: string; os: string; ip: string; online: boolean };
-export type Tailnet = { state: TailnetState; self: (TailnetDevice & { login: string }) | null; devices: TailnetDevice[]; authUrl: string };
+export type Tailnet = { state: TailnetState; self: (TailnetDevice & { login: string }) | null; devices: TailnetDevice[]; phones?: TailnetDevice[]; authUrl: string };
 
 const STATES: Record<string, TailnetState> = { Running: "running", NeedsLogin: "signin", NeedsMachineAuth: "approval" };
 const COMPUTERS = new Set(["windows", "macos", "linux"]);
@@ -67,12 +67,14 @@ export function readTailnet(raw: unknown): Tailnet {
   const users = (s.User && typeof s.User === "object" ? s.User : {}) as Record<string, { LoginName?: unknown }>;
   const login = users[String(me.UserID)]?.LoginName;
   const self = tailnetDevice(me);
-  if (state !== "running" || !self || typeof login !== "string" || !login) return { state, self: null, devices: [], authUrl };
-  const devices = Object.values((s.Peer && typeof s.Peer === "object" ? s.Peer : {}) as Record<string, Record<string, unknown>>)
-    .filter(p => p && p.UserID === me.UserID && p.ShareeNode !== true && !(Array.isArray(p.Tags) && p.Tags.length) && COMPUTERS.has(String(p.OS).toLowerCase()))
+  if (state !== "running" || !self || !me.UserID || typeof login !== "string" || !login) return { state, self: null, devices: [], authUrl };
+  const owned = Object.values((s.Peer && typeof s.Peer === "object" ? s.Peer : {}) as Record<string, Record<string, unknown>>)
+    .filter(p => p && p.UserID === me.UserID && p.ShareeNode !== true && !(Array.isArray(p.Tags) && p.Tags.length))
     .map(tailnetDevice).filter((d): d is TailnetDevice => !!d && d.ip !== self.ip)
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
-  return { state, self: { ...self, login }, devices, authUrl };
+  const devices = owned.filter(p => COMPUTERS.has(p.os.toLowerCase()));
+  const phones = owned.filter(p => ["ios", "android"].includes(p.os.toLowerCase()));
+  return { state, self: { ...self, login }, devices, phones, authUrl };
 }
 
 /** Who `tailscale whois --json` says is calling. Null unless it is a computer signed in to the owner's own account. */
