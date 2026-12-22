@@ -1,0 +1,16 @@
+.ae-report { grid-column: 1/-1; min-width: 0; border: 1px solid var(--workspace-line); border-radius: 12px; padding: 0 12px; font-size: 13px; overflow-wrap: anywhere; }
+.ae-report summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 650; }
+.ae-report summary::-webkit-details-marker { display: none; }
+.ae-report[open] summary svg { transform: rotate(180deg); }
+.ae-report p { margin: 10px 0; color: var(--workspace-muted); font-size: 12px; line-height: 1.5; }
+.ae-tools, .ae-tools > div, .ae-history div { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: space-between; }
+.ae-tools button { display: inline-flex; align-items: center; color: inherit; background: transparent; padding: 6px 9px; min-height: 36px; border: 1px solid var(--workspace-line); border-radius: 8px; font: inherit; cursor: pointer; }
+.ae-tools button[aria-pressed=true], .ae-history { background: color-mix(in oklab, var(--pr-new) 10%, transparent); }
+.ae-tools button[aria-pressed=true] { border-color: var(--pr-new); font-weight: 650; }
+.ae-history { border-radius: 8px; padding: 10px; font-size: 12px; line-height: 1.65; }
+.ae-report table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ae-report caption { text-align: left; font-size: 14px; padding: 16px 0 6px; font-weight: 650; }
+.ae-report td, .ae-report th { border-bottom: 1px solid var(--workspace-line); padding: 6px 2px; text-align: right; }
+.ae-report th:first-child { width: 45%; text-align: left; }
+.ae-report tbody th { font-weight: 400; }
+.ae-report .ae-primary, .ae-report tfoot { font-weight: 650; background: color-mix(in oklab, var(--pr-new) 7%, transparent); }

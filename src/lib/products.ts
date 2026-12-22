@@ -22,7 +22,6 @@ import {
 } from "@/lib/products-build";
 import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ProductsResponse, type ReleaseState, type SourceState } from "@/lib/products-shared";
 import groups from "../../config/product-groups.json";
-
 import editions from "../../config/product-editions.json";
 
 const CONFIG_FILE = process.env.HANGAR_PRODUCTS_CONFIG || path.join(process.cwd(), "config", "products.local.json");

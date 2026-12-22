@@ -13,8 +13,11 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     await import("./lib/forge/forge");
     // If the owner let their other computers in over Tailscale, that door opens again with the console, not only
-    // when someone next looks at Machines. It must never stop the console from starting.
-    await import("./lib/tailnet").then(tailnet => tailnet.ensureGate()).catch(() => { /* Machines shows why. */ });
+    // when someone next looks at Machines, and it is checked again every few seconds: after a restart Tailscale
+    // usually connects after the console has started. It must never stop the console from starting.
+    if (process.env.NEXT_PUBLIC_HANGAR_RUNTIME !== "hosted" && !process.env.VERCEL) {
+      await import("./lib/tailnet").then(tailnet => tailnet.keepGate()).catch(() => { /* Machines shows why. */ });
+    }
     await import("./lib/mobile-relay").then(relay => relay.ensureRelay()).catch(() => {});
   }
 }

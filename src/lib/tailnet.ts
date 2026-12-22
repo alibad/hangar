@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Server } from "node:http";
 import { changePeer, peers } from "./fleet";
 import { GATE_PORT, gateAllows, isTailnetIp, peerId, tailscaleInstall, validatePeer } from "./fleet-policy";
-import { createGate, type GateCaller } from "./tailnet-gate";
+import { createGate, createGateKeeper, type GateCaller, type GateKeeper, type GateStatus } from "./tailnet-gate";
 import { tailnet, tailnetWhois } from "./tailnet-cli";
 
 /**
@@ -26,39 +26,34 @@ export async function setVisible(on: boolean): Promise<void> {
   await rename(tmp, CONFIG);
 }
 
-// The gate outlives a reload of this module in development, so it is kept on the process.
-const held = globalThis as unknown as { hangarGate?: { server: Server; ip: string }; hangarGateStarting?: Promise<GateStatus> };
-export type GateStatus = { on: boolean; listening: boolean; error: string };
+// The gate outlives a reload of this module in development, so its keeper is kept on the process.
+const held = globalThis as unknown as { hangarGateKeeper?: GateKeeper; hangarGate?: { server: Server } };
+export type { GateStatus };
 
-function closeGate() {
-  const gate = held.hangarGate;
-  if (!gate) return;
-  delete held.hangarGate;
-  gate.server.close();
-  gate.server.closeAllConnections();
+function keeper(): GateKeeper {
+  if (held.hangarGateKeeper) return held.hangarGateKeeper;
+  // A gate opened by the version before the keeper, still held after a reload in development: free its port.
+  if (held.hangarGate) { held.hangarGate.server.close(); held.hangarGate.server.closeAllConnections(); delete held.hangarGate; }
+  held.hangarGateKeeper = createGateKeeper({
+    wanted: visible,
+    address: async () => { const net = await tailnet(); return net.state === "running" && net.self ? net.self.ip : null; },
+    create: () => createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } }),
+    port: GATE_PORT,
+  });
+  return held.hangarGateKeeper;
 }
 
 /** Start, keep or stop the gate so it matches what the owner chose and where Tailscale is now. */
 export function ensureGate(): Promise<GateStatus> {
-  held.hangarGateStarting ||= (async (): Promise<GateStatus> => {
-    const on = await visible();
-    const net = await tailnet();
-    const ip = net.state === "running" ? net.self?.ip : undefined;
-    if (!on || !ip) { closeGate(); return { on, listening: false, error: on ? "Tailscale is not connected on this computer." : "" }; }
-    if (held.hangarGate?.ip === ip && held.hangarGate.server.listening) return { on, listening: true, error: "" };
-    closeGate();
-    const server = createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } });
-    try {
-      await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(GATE_PORT, ip, () => { server.off("error", reject); resolve(); }); });
-    } catch (error) {
-      const busy = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
-      return { on, listening: false, error: busy ? `Port ${GATE_PORT} is already in use on this computer.` : "Hangar could not start listening on the Tailscale address." };
-    }
-    server.on("error", () => { /* A dropped connection must not stop Hangar. */ });
-    held.hangarGate = { server, ip };
-    return { on, listening: true, error: "" };
-  })().finally(() => { delete held.hangarGateStarting; });
-  return held.hangarGateStarting;
+  return keeper().ensure();
+}
+
+/**
+ * Keep the gate in step for as long as Hangar runs: it opens as soon as Tailscale connects after a restart, and again
+ * when Tailscale comes back after sleep, without anyone opening Machines on this computer.
+ */
+export function keepGate(): void {
+  keeper().keep(15000);
 }
 
 async function savePeer(name: string, ip: string, port: number) {

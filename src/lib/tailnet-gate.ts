@@ -1,4 +1,5 @@
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { connect } from "node:net";
 
 /**
  * The gate: the one door into this Hangar from the owner's other computers.
@@ -114,3 +115,100 @@ export function createGate(deps: GateDeps): Server {
     });
   });
 }
+
+// ── Keeping the gate open ─────────────────────────────────────────────────────────────────────────────────────────────
+export type GateStatus = { on: boolean; listening: boolean; error: string };
+export type KeeperDeps = {
+  /** Whether the owner let their other computers in. */
+  wanted(): Promise<boolean>;
+  /** This machine's Tailscale address while Tailscale is connected, otherwise null. */
+  address(): Promise<string | null>;
+  /** A new gate, not yet listening. */
+  create(): Server;
+  port: number;
+  /** Does something take connections on that address and port? Replaceable under test. */
+  answers?(ip: string, port: number): Promise<boolean>;
+};
+
+function takesConnections(ip: string, port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = connect({ host: ip, port, timeout: 1500 });
+    const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
+}
+
+/**
+ * Opens the gate whenever the owner wants it and Tailscale is up, and keeps it that way for as long as Hangar runs.
+ *
+ * Looking once, when Hangar starts, is not enough. After a restart Hangar usually starts before Tailscale has
+ * connected: there is no Tailscale address yet, the gate stays shut, and the owner's other computers see this one as
+ * disconnected until someone happens to open Machines here. Tailscale also drops and comes back after sleep or a network
+ * change. So `keep` checks again every few seconds. A check costs one `tailscale status` while the gate is wanted, and
+ * nothing while it is not.
+ */
+export function createGateKeeper(deps: KeeperDeps) {
+  const answers = deps.answers || takesConnections;
+  // proven: the gate has answered this computer at least once. Some computers cannot reach their own Tailscale address,
+  // and on those a failed check says nothing about the gate, so it is reopened only when it answered before.
+  let gate: { server: Server; ip: string; proven: boolean; misses: number } | null = null;
+  let checking: Promise<GateStatus> | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  function close() {
+    if (!gate) return;
+    const { server } = gate;
+    gate = null;
+    server.close();
+    server.closeAllConnections();
+  }
+
+  async function check(): Promise<GateStatus> {
+    const on = await deps.wanted();
+    if (!on) { close(); return { on, listening: false, error: "" }; }
+    const ip = await deps.address();
+    if (!ip) { close(); return { on, listening: false, error: "Tailscale is not connected on this computer." }; }
+    if (gate && gate.ip === ip && gate.server.listening) {
+      if (await answers(ip, deps.port)) { gate.proven = true; gate.misses = 0; return { on, listening: true, error: "" }; }
+      // Twice in a row, so one slow moment does not drop the calls going through it.
+      if (!gate.proven || ++gate.misses < 2) return { on, listening: true, error: "" };
+    }
+    close();
+    const server = deps.create();
+    try {
+      await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(deps.port, ip, () => { server.off("error", reject); resolve(); }); });
+    } catch (error) {
+      const busy = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+      return { on, listening: false, error: busy ? `Port ${deps.port} is already in use on this computer.` : "Hangar could not start listening on the Tailscale address." };
+    }
+    server.on("error", () => { /* A dropped connection must not stop Hangar. */ });
+    gate = { server, ip, proven: false, misses: 0 };
+    return { on, listening: true, error: "" };
+  }
+
+  /** Start, keep or stop the gate so it matches what the owner chose and where Tailscale is now. */
+  function ensure(): Promise<GateStatus> {
+    checking ||= check().finally(() => { checking = null; });
+    return checking;
+  }
+
+  return {
+    ensure,
+    /** Check now and then every `every` milliseconds, without keeping the process alive on its own. */
+    keep(every: number) {
+      if (timer) return;
+      const tick = () => { ensure().catch(() => { /* Tried again on the next tick; Machines shows why. */ }); };
+      timer = setInterval(tick, every);
+      timer.unref?.();
+      tick();
+    },
+    stop() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      close();
+    },
+  };
+}
+export type GateKeeper = ReturnType<typeof createGateKeeper>;
