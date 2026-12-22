@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { isHostedRuntime } from "./runtime";
 import { engineCode } from "./engine-code";
+import { ensureParent } from "./ensure-parent";
 
 export function engineAddress(): string {
   const port = Number(process.env.HANGAR_ENGINE_PORT || 7789);
@@ -66,8 +67,8 @@ export async function ensureProjectEngine(): Promise<string> {
     runtime.hangarEngineStarting = (async () => {
       const running = await read();
       if (running && !(await stopIfStale(base, running, read))) return base;
-      const logs = join(process.cwd(), "var"); mkdirSync(logs, { recursive: true });
-      const log = openSync(join(logs, "engine.log"), "a");
+      const logFile = join(process.cwd(), "var", "engine.log"); ensureParent(logFile);
+      const log = openSync(logFile, "a");
       let failed = false;
       try {
         const child = spawn(process.execPath, [join(process.cwd(), "scripts/start-engine.mjs")], {

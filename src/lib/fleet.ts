@@ -1,8 +1,9 @@
-import { readFile, mkdir, writeFile, rename } from "node:fs/promises";
+import { readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isHostedRuntime } from "./runtime";
 import { localRequestAllowed, validatePeer, type Peer } from "./fleet-policy";
+import { ensureParent } from "./ensure-parent";
 import { ensureProjectEngine } from "./project-engine";
 import { tailnetReachable } from "./tailnet-cli";
 
@@ -22,7 +23,7 @@ export function changePeer(peer: Peer | null, removeId?: string): Promise<void> 
     const next = previous.filter(p => p.id !== (peer?.id ?? removeId));
     if (peer) next.push(peer);
     if (next.length > 8) throw new Error("At most eight connected machines are supported.");
-    await mkdir(join(process.cwd(), "var"), { recursive: true });
+    ensureParent(CONFIG);
     const tmp = `${CONFIG}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
     await rename(tmp, CONFIG);

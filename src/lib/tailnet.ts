@@ -1,8 +1,9 @@
 import { hostname } from "node:os";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Server } from "node:http";
+import { ensureParent } from "./ensure-parent";
 import { changePeer, peers } from "./fleet";
 import { GATE_PORT, gateAllows, isTailnetIp, peerId, tailscaleInstall, validatePeer } from "./fleet-policy";
 import { createGate, createGateKeeper, type GateCaller, type GateKeeper, type GateStatus } from "./tailnet-gate";
@@ -20,7 +21,7 @@ async function visible(): Promise<boolean> {
   try { return JSON.parse(await readFile(CONFIG, "utf8")).visible === true; } catch { return false; }
 }
 export async function setVisible(on: boolean): Promise<void> {
-  await mkdir(join(process.cwd(), "var"), { recursive: true });
+  ensureParent(CONFIG);
   const tmp = `${CONFIG}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify({ visible: on }, null, 2), { mode: 0o600 });
   await rename(tmp, CONFIG);
