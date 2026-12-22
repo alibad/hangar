@@ -9,6 +9,10 @@ node_modules/
 
 # Runtime state, not source
 var/
+/public/go/
+/public/go.html
+/public/go.webmanifest
+/public/go-worker.js
 __pycache__/
 
 # Ad-hoc dev-server redirects. The task logs to var/console.log (rotated).
@@ -46,3 +50,6 @@ public/walkthroughs/
 next-env.d.ts
 # The Products board's list of this machine's apps (see config/products.example.json).
 /config/products.local.json
+
+# Staged local console builds must stay out of Tailwind source discovery.
+.ig-next/

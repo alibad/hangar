@@ -1,0 +1,72 @@
+.pinned-projects {
+  --pp-unpin-width: 38px;
+  container: pinned-projects / inline-size;
+  min-width: 0;
+  flex: 0 0 auto;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--cw-line);
+  border-radius: 12px;
+  background: var(--cw-panel);
+}
+.pp-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.pp-header h2 { margin: 0; color: var(--cw-ink); font-size: 15px; font-weight: 670; }
+.pinned-projects .sp-trigger { min-height: 34px; }
+.pp-state { margin: 6px 0 2px; color: var(--cw-muted); font-size: 12px; }
+.pp-state.cw-error { color: var(--err-400); }
+.connected-workspace .pp-state button { color: var(--hangar-primary); text-decoration: underline; }
+.pp-list { margin: 7px 0 0; padding: 0; list-style: none; }
+.pp-row {
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) max-content minmax(180px, 1.45fr) var(--pp-unpin-width);
+  align-items: center;
+  gap: 4px 9px;
+  padding: 4px 0;
+  border-top: 1px solid var(--cw-line);
+}
+.connected-workspace .pp-row button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  min-width: 0;
+  padding: 5px 8px;
+  text-align: start;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.pp-row button > svg { flex: none; }
+.connected-workspace .pp-row button:focus-visible { outline: 2px solid var(--hangar-primary); outline-offset: -2px; }
+.connected-workspace .pp-project { justify-content: flex-start; padding-inline-start: 3px; color: var(--cw-ink); }
+.pp-project span, .pp-resume span { min-width: 0; }
+.pp-row strong, .pp-row small { display: block; }
+.pp-row small { color: var(--cw-muted); font-size: 11px; }
+.pp-project strong, .pp-project small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connected-workspace .pp-new {
+  justify-content: center;
+  background: var(--hangar-primary-fill);
+  color: var(--hangar-on-primary);
+  font-weight: 640;
+  white-space: nowrap;
+}
+.connected-workspace .pp-new:hover:not(:disabled) { filter: brightness(1.1); }
+.connected-workspace .pp-resume { justify-content: flex-start; color: var(--hangar-primary); }
+.pp-resume small { overflow-wrap: anywhere; }
+.connected-workspace .pp-unpin { justify-content: center; color: var(--cw-muted); }
+.connected-workspace .pp-project:hover:not(:disabled),
+.connected-workspace .pp-resume:hover:not(:disabled),
+.connected-workspace .pp-unpin:hover { background: var(--hangar-primary-soft); color: var(--hangar-primary); }
+.pp-session-state { padding-inline: 8px; color: var(--cw-muted); font-size: 11px; }
+@media (min-width: 851px) and (min-height: 620px) {
+  .pp-list { max-height: min(35dvh, 270px); overflow-y: auto; overscroll-behavior: contain; }
+}
+@container pinned-projects (max-width: 560px) {
+  .pp-row { grid-template-columns: max-content minmax(0, 1fr) var(--pp-unpin-width); }
+  .pp-project { grid-column: 1 / 3; grid-row: 1; }
+  .pp-unpin { grid-column: 3; grid-row: 1; }
+  .pp-resume, .pp-session-state { grid-column: 2 / 4; }
+}
+@media (pointer: coarse) {
+  .pinned-projects { --pp-unpin-width: 44px; }
+  .pinned-projects .sp-trigger, .connected-workspace .pp-row button { min-height: 44px; }
+}

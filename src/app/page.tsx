@@ -477,7 +477,7 @@ export default function Home() {
     // Built-in tabs and every registered Lab — see src/lib/labs.ts.
     const resolve = () => {
       let hash = window.location.hash.slice(1);
-      let saved = window.localStorage.getItem("bt-active-tab");
+      let saved = HOSTED_RUNTIME ? window.localStorage.getItem("bt-active-tab") : null;
       // 3D Body is the 3D Lab's Person mode now; old links and a remembered tab
       // still land there, in that mode.
       if (hash === "sam3d" || (!hash && saved === "sam3d")) {
@@ -997,7 +997,7 @@ export default function Home() {
               description="A hosted server has none of them. Run Hangar locally to see every app's feedback, people and releases in one place."
               available={["New feedback from every app in one list", "People this week from Google Analytics", "Releases and failed builds from Vercel"]}
             />
-          ) : <ProductsView />}
+          ) : <ProductsView active={tab === "products"} />}
         </TabPane>
 
         <TabPane {...pane("library")}>

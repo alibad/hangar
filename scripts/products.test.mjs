@@ -8,6 +8,7 @@ import ts from "typescript";
 
 const scratch = await mkdtemp(path.join(tmpdir(), "hangar-products-test-"));
 const source = await readFile(new URL("../src/lib/products-build.ts", import.meta.url), "utf8");
+const handstandGroups = await readFile(new URL("../config/product-groups.json", import.meta.url), "utf8");
 await writeFile(path.join(scratch, "products-build.mjs"), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 const { buildProducts, primaryDomain, prettyName } = await import(pathToFileURL(path.join(scratch, "products-build.mjs")));
 test.after(() => rm(scratch, { recursive: true, force: true }));
@@ -82,6 +83,22 @@ test("unlisted Vercel projects and feedback repositories become products of thei
   assert.deepEqual(poly.feedback.where, [], "no feedback label means no feedback button sends there");
 });
 
+test("the Handstand group keeps both sites and their distinct reports under one product", () => {
+  const [handstand] = JSON.parse(handstandGroups);
+  const site = project("web", "handstandquest-website", "alibad/handstandquest-website", ["handstandquest.com"]);
+  const catalog = project("catalog", "hq-exercise-catalog", "alibad/hq-exercise-catalog", ["catalog.handstandquest.com"]);
+  const shared = { id: "123", name: "Handstand", hosts: ["handstandquest.com", "catalog.handstandquest.com"], week: 10, previous: 6 };
+  const out = buildProducts({ ...base, config: config({ "hq-exercise-catalog": { vercel: [catalog.name], ga4: [shared.id] } }, { groups: [handstand] }),
+    projects: [catalog, site], repos: [repo("alibad/handstand-timer-ios", [issue("alibad/handstand-timer-ios", 1, 1)])], properties: [shared] });
+  assert.deepEqual(out.products.map(p => p.name), ["Handstand Quest"]);
+  const [product] = out.products;
+  assert.equal(product.domain, "handstandquest.com");
+  assert.deepEqual(product.sites.map(s => s.domain), ["handstandquest.com", "catalog.handstandquest.com"]);
+  assert.equal(product.usage.week, 10);
+  assert.equal(product.feedback.open, 1);
+  assert.deepEqual(product.repos.sort(), [...handstand.repos].sort());
+});
+
 test("the shared inbox is split by app: label, never shown as a product itself", () => {
   const out = buildProducts({
     ...base,
@@ -147,4 +164,25 @@ test("without Analytics the people numbers stay unknown, not zero", () => {
   const out = buildProducts({ ...base, config: config(), projects: [project("p1", "site", "me/site", ["site.com"])] });
   assert.equal(out.products[0].usage.week, null);
   assert.equal(out.totals.usersWeek, null);
+});
+
+test("an unlinked card can use a saved island and a linked World project takes precedence", async () => {
+  const module = await readFile(new URL("../src/lib/project-priorities.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(module, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
+  } }).outputText;
+  const { createRequire } = await import("node:module");
+  const require = createRequire(new URL("../src/lib/project-priorities.ts", import.meta.url));
+  const lib = {};
+  new Function("require", "exports", compiled)(id => require(id === "./workspace-response" ? id + ".ts" : id), lib);
+  const islands = [{ id: "side", name: "Side Projects" }, { id: "main", name: "Main" }];
+  const atlas = { islands, productIslands: { solo: "side", grouped: "side" }, repos: [{ fullName: "me/app", family: "main" }] };
+  const solo = { id: "solo", sites: [], repos: [] };
+  const grouped = { id: "grouped", sites: [], repos: ["me/app", "me/mobile"], feedback: { total: 3 } };
+  const result = lib.productsByIsland([solo, grouped], atlas);
+  assert.deepEqual(result.map(s => s.id), ["side", "main"]);
+  assert.equal(result[0].products[0], solo);
+  assert.equal(result[1].products[0], grouped);
+  islands[0].hidden = true;
+  assert.equal(lib.productsByIsland([solo], atlas)[0].id, "unlinked-products");
 });

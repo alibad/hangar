@@ -15,6 +15,7 @@ How a message is told apart (Claude Code records who a turn came from; older tra
   proposed  the session opened or proposed a side session (by: "session" when it was its own idea)
   brief     the task another session wrote to start this one: not your words
 """
+import hashlib
 import json
 import re
 import threading
@@ -22,14 +23,14 @@ import time
 
 from . import config, session_index
 
-VERSION = 2
+VERSION = 3
 MAX_EVENTS, HEAD = 220, 30
 TEXT, ASK, BRIEF, TITLE = 600, 240, 900, 160
 KEEP_DAYS = 60
 _lock = threading.Lock()
 
 # Lines worth decoding: a person's turn, or a tool call that asks, offers or proposes.
-_WANTED = (b'"type":"user"', b"wrap_up", b"start_session", b"AskUserQuestion", b"user_message")
+_WANTED = (b'"type":"user"', b"wrap_up", b"start_session", b"AskUserQuestion", b"user_message", b'"UserMessage"')
 # What an app or a tool wraps around a message; none of it is the person's words.
 _TAGS = re.compile(r"<(system-reminder|task-notification|side-sessions-event|ci-monitor-event|scheduled-task|environment_context|"
                    r"user_instructions|command-[a-z-]+|local-command-[a-z-]+)\b[^>]*>.*?</\1>", re.S)
@@ -106,8 +107,23 @@ def take(state, record):
     at = record.get("timestamp") if isinstance(record.get("timestamp"), str) else None
     payload = record.get("payload")
     if kind == "event_msg" and isinstance(payload, dict):  # Codex
+        item = payload.get("item")
         if payload.get("type") == "user_message" and isinstance(payload.get("message"), str):
-            _say(state, at, payload["message"])
+            message = payload["message"]
+        elif payload.get("type") == "item_completed" and isinstance(item, dict) and item.get("type") == "UserMessage":
+            message = _text(item.get("content"))
+        else:
+            return
+        if message.lstrip().startswith(("<send_user_message_question_reply>", "<heartbeat>", "Automation:")):
+            return
+        # Some Codex versions emit both event shapes for the same turn.
+        previous = state.get("lastUser")
+        marker = [payload.get("type"), session_index.stamp(at), hashlib.sha256(message.encode()).hexdigest()]
+        if previous and previous[0] != marker[0] and previous[1:] == marker[1:]:
+            state.pop("lastUser", None)
+            return
+        state["lastUser"] = marker
+        _say(state, at, message)
         return
     if kind not in ("user", "assistant") or record.get("isSidechain"):
         return

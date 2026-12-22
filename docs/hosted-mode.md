@@ -29,7 +29,16 @@ surface:
 The placeholder names what becomes available locally and includes the three
 commands needed to run the same checkout on port 8003.
 
-`hangar.humanquest.net` is the canonical hosted URL.
-`console.humanquest.net` is an additional entry point to the same deployment.
-The hosted metadata is `noindex` because this is an operational console rather
-than duplicate marketing content.
+`hangar.humanquest.net` is the canonical public site.
+`console.humanquest.net` is an additional entry point to the same guide.
+Both show the product walkthrough and setup instructions. The walkthrough
+screens use demonstration records and sample hardware. The public domains
+serve the guide and its public assets, and deny the console's API routes.
+
+Preview the guide at `http://127.0.0.1:8003/guide`. The player appears after
+the MP4, WebVTT, and chapter timing JSON are staged in the ignored
+`public/walkthroughs/` directory as `hangar-overview.mp4`,
+`hangar-overview.vtt`, and `hangar-overview.json`. The JSON has
+`duration` and `chapterSeconds` in seconds. For an approved public film,
+stage those assets and set `HANGAR_PUBLISH_WALKTHROUGH=1` at build and runtime.
+The guide uses the screenshot walkthrough when no public film is available.

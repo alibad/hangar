@@ -1,0 +1,6 @@
+[
+ {"tab":0,"name":"Today's practice|تدريب اليوم","say":"Start on Home. Today's practice connects your schedule with the exercise you planned.|ابدأ من الصفحة الرئيسية. يجمع تدريب اليوم بين جدولك والتمرين الذي اخترته."},
+ {"tab":1,"name":"Track a hold|توقيت الوقوف","say":"Track opens the timer. Take over here when you want to time a hold.|هنا تجد المؤقّت. تولّ التحكم عندما تريد قياس مدّة الوقوف على اليدين."},
+ {"tab":2,"name":"Workout library|مكتبة التمارين","say":"In Workout, explore routines that combine several movements into a session.|تصفّح البرامج التي تجمع بين عدّة حركات في جلسة تدريبية واحدة."},
+ {"tab":3,"name":"Exercise library|مكتبة الحركات","say":"Open Exercises to choose a movement and inspect its details before you practise.|افتح مكتبة الحركات لاختيار حركة ومراجعة تفاصيلها قبل التدريب."}
+]

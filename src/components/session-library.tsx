@@ -8,9 +8,11 @@ import "./session-library.css";
 import HangarLoading from "./hangar-loading";
 import { ProjectBadge, ProjectList } from "./project-identity";
 import AgentMark from "./agent-mark";
+import ClaudeHandoff from "./claude-handoff";
 import SessionReviews, { NAME, reviewLabel, type Review } from "./session-reviews";
 
 export type LibrarySession = {
+  claudeLimit?: boolean; limitOrigin?: string;
   id: string; key: string; provider: string; model: string; title: string; updatedAt: string; activityAt: string;
   state: string; summary: string; canResume: boolean; idleDays: number | null; unread: boolean | null;
   reviewed: boolean; group: string | null; nativeGroup: string | null; nativeKnown: boolean; pinned: boolean;
@@ -57,6 +59,7 @@ export type SessionLibraryData = { sessions: LibrarySession[]; groups: Group[]; 
   /** A background check-in run over many sessions. */
   checking?: { running: boolean; done: number; total: number; error: string | null } };
 type Props = { machine: string; data: SessionLibraryData | null; error: string; onUpdate: (data: SessionLibraryData) => void; onContinue: (session: LibrarySession) => void; onOpen?: (session: LibrarySession) => void;
+  onJob: (id: string) => void; handoffs: Map<string, string>;
   /** Opened from another page for one session ("claude:<id>"): the list shows it, chosen. `at` tells two asks apart. */
   focus?: { key: string; at: number } | null };
 type Mode = "active" | "projects" | "review" | "groups" | "archived";
@@ -107,7 +110,7 @@ async function request<T>(url: string, body?: unknown, signal?: AbortSignal): Pr
   return result;
 }
 
-export default function SessionLibrary({ machine, data, error: loadError, focus, onUpdate, onContinue, onOpen }: Props) {
+export default function SessionLibrary({ machine, data, error: loadError, focus, onUpdate, onContinue, onOpen, onJob, handoffs }: Props) {
   const [mode, setMode] = useState<Mode>("active");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
@@ -123,6 +126,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
   const [project, setProject] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [reviewedOnly, setReviewedOnly] = useState(false);
+  const [limitedOnly, setLimitedOnly] = useState(() => typeof window !== "undefined" && window.location.hash === "#sessions" && new URLSearchParams(window.location.search).get("claudeLimits") === "1");
   /** Each session's latest code review, so the list shows which sessions the other agent has checked. */
   const [latestReview, setLatestReview] = useState<Map<string, Review>>(new Map());
   const [showProbes, setShowProbes] = useState(false);
@@ -311,7 +315,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
     r.hangarOnly && `${r.hangarOnly} archived in Hangar, the only list ${r.hangarOnly === 1 ? "it is" : "they are"} in`,
     r.codexFailed && `Codex refused ${r.codexFailed}, which stay open`,
   ].filter(Boolean).join("; ") + ".";
-  function chooseMode(next: Mode, group = "") { setMode(next); setFilter(group); setLimit(40); }
+  function chooseMode(next: Mode, group = "") { setMode(next); setFilter(group); setLimit(40); setLimitedOnly(false); }
   const lanes = useMemo(() => projectLanes(rows), [rows]);
   const laneOf = useMemo(() => new Map(lanes.map(l => [l.id, l])), [lanes]);
   const openProject = (id: string) => { setProject(id); setMode("active"); setFilter(""); setLimit(40); setSelectedKey(""); };
@@ -324,8 +328,9 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
     if (project) list = [...list.filter(s => s.projects.some(p => p.id === project))].sort((a, b) => lastSeen(b) - lastSeen(a));
     if (unreadOnly) list = list.filter(s => s.unread === true);
     if (reviewedOnly) list = list.filter(s => latestReview.has(s.key));
+    if (limitedOnly) list = list.filter(s => s.claudeLimit);
     return list;
-  }, [rows, mode, filter, query, agent, project, unreadOnly, reviewedOnly, latestReview]);
+  }, [rows, mode, filter, query, agent, project, unreadOnly, reviewedOnly, latestReview, limitedOnly]);
   const showing = mode === "review" && shows.length > 0;
   const visible = useMemo(() => showing ? pool.filter(s => shows.includes(showOf(s) as Show)) : pool, [pool, shows, showing]);
   const shownName = shows.map(id => SHOWS.find(([key]) => key === id)?.[1]).join(" + ");
@@ -393,7 +398,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
   }, [rows]);
 
   return <section className="sl-library" aria-label="Session organization">
-    <div className="cw-section-title"><h2>Session history</h2><span>Claude + Codex</span></div>
+    <div className="cw-section-title"><h2>Session history</h2>{machine === "local" && <a href="/mobile" className="sl-phone">Mobile view <ArrowRight size={14} /></a>}</div>
     <div className="sl-toolbar"><div className="cw-family-tabs" aria-label="Session view">{([['active', 'Active'], ['projects', 'By project'], ['review', 'Clean up'], ['groups', 'Groups & sections'], ['archived', 'Archived']] as const).map(([id, label]) => <button key={id} aria-pressed={mode === id} onClick={() => chooseMode(id)}>{label}{id === "review" && !!data?.reviewCount && <small>{data.reviewCount}</small>}</button>)}</div></div>
     {(loadError || error) && <p className="cw-error" role="alert">{error || loadError}</p>}
     {notice && <p className="sl-notice" role="status"><Check size={15} />{notice}</p>}
@@ -414,6 +419,8 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
       </> : mode === "projects" ? <ProjectLanes lanes={lanes} onOpen={openProject} /> : <>
         <div className="sl-list-heading"><label><span className="sr-only">Find a session</span><input type="search" placeholder="Find a session or project…" value={query} onChange={e => { setQuery(e.target.value); setLimit(40); }} /></label><div className="sl-seg" role="group" aria-label="Agent">{([["all", "All"], ["claude", "Claude"], ["codex", "Codex"]] as const).map(([id, label]) => <button key={id} aria-pressed={agent === id} onClick={() => { setAgent(id); setLimit(40); }}>{id !== "all" && <i className={`sl-swatch is-${id}`} aria-hidden="true" />}{label}</button>)}</div>
           <button className="sl-toggle" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(v => !v)}>Unread</button>
+          {mode === "active" && (limitedOnly || rows.some(s => s.claudeLimit && !s.archived)) &&
+            <button className="sl-toggle" aria-pressed={limitedOnly} onClick={() => { setLimitedOnly(v => !v); setAgent("all"); setLimit(40); }}>Claude limits <small>{rows.filter(s => s.claudeLimit && !s.archived).length}</small></button>}
           {(latestReview.size > 0 || reviewedOnly) && <button className="sl-toggle" aria-pressed={reviewedOnly} title="Sessions whose work the other agent has reviewed" onClick={() => { setReviewedOnly(v => !v); setLimit(40); }}>Reviewed <small>{latestReview.size}</small></button>}
           {project && <button className="sl-chip" onClick={() => setProject("")} title="Show every project"><ProjectBadge id={project} name={laneOf.get(project)?.name || project} size="xs" /><X size={13} /></button>}
           <span>{visible.length} sessions</span>{probes > 0 && <button className="sl-toggle" aria-pressed={showProbes} title="Scripted runs in a temp folder that edited no project" onClick={() => setShowProbes(v => !v)}>{showProbes ? "Hide" : "Show"} {probes} test {probes === 1 ? "run" : "runs"}</button>}{filter && <button onClick={() => setFilter("")}>Clear group filter <X size={14} /></button>}</div>
@@ -439,7 +446,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
                 <span className={`cw-session-provider is-${agentOf(row)}`}><AgentMark agent={agentOf(row)} /></span>
                 <span className="sl-row-text"><b>{row.title}</b>{row.status?.detail ? <em className={`sl-changed sl-row-status is-${row.status.category}`} title={STATUS[row.status.category] || "Last turn"}><span className="sl-status-dot" aria-hidden="true" />{row.status.detail}</em> : !!row.changed?.length && <em className="sl-changed"><GitCommitHorizontal size={12} aria-hidden="true" />{row.changed[0].subject}{(row.changedCount || 0) > 1 && <i>+{(row.changedCount || 0) - 1}</i>}</em>}<small className="sl-row-meta"><ProjectList projects={row.projects} />{[row.idleDays === null ? "" : row.idleDays === 0 ? "today" : `${row.idleDays}d idle`, row.archived ? "archived" : ""].filter(Boolean).map(part => <span key={part}>{part}</span>)}</small></span>
                 {(() => { const r = latestReview.get(row.key); return r && <span className={`sl-review is-${r.state === "done" ? r.verdict : r.state}`} title={`${NAME[r.reviewer]} reviewed this session’s work: ${reviewLabel(r)}`}><AgentMark agent={r.reviewer} />{reviewLabel(r)}</span>; })()}
-                {row.working ? <span className="sl-flag is-live">Working</span> : row.checkin && verdictOf(row) !== "working" ? <span className={`sl-verdict is-${verdictOf(row)}`} title={row.checkin.headline}>{VERDICT[verdictOf(row)!]}</span> : row.status?.category === "blocked" && <span className="sl-flag is-wait">Needs you</span>}
+                {row.working ? <span className="sl-flag is-live">Working</span> : row.claudeLimit ? <span className="sl-flag is-wait">{handoffs.has(row.limitOrigin || "") ? "Sent to Codex" : "Limit reached"}</span> : row.checkin && verdictOf(row) !== "working" ? <span className={`sl-verdict is-${verdictOf(row)}`} title={row.checkin.headline}>{VERDICT[verdictOf(row)!]}</span> : row.status?.category === "blocked" && <span className="sl-flag is-wait">Needs you</span>}
                 {row.unread === true && <i className="sl-dot" aria-label={`Unread in ${appOf(row)}`} />}
                 {row.pinned && <Pin size={13} aria-label="Pinned in Codex" />}
               </button>{mode === "review" && !row.archived && <button type="button" className="sl-row-archive" disabled={busy || row.protected || row.pinned} title={`Archive in ${homeOf(row)}`} aria-label={`Archive “${row.title}” in ${homeOf(row)}`} onClick={() => act({ action: "archive", keys: [row.key], activityAt: row.activityAt }, archived)}><Archive size={14} aria-hidden="true" /></button>}</div>)}
@@ -450,6 +457,8 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
           {selected && <article ref={detail} className={`sl-detail sl-session ${selected.unread ? "sl-unread" : ""}`} aria-label={`Session: ${selected.title}`}>
             <div className="sl-session-body"><div className="sl-session-title"><h3>{selected.title}</h3>{selected.pinned && <Pin size={14} aria-label="Pinned in Codex" />}</div>
             <div className="sl-tags">{selected.working && <span className="is-live">Working now</span>}{selected.unread === true && <span className="is-unread">{selected.provider === "codex" ? "Unread in Codex" : "New reply you haven’t opened"}</span>}{selected.unread === false && <span>Read</span>}{selected.reviewed && <span>Kept after archive check</span>}<span>{selected.idleDays === null ? "Activity unknown" : selected.idleDays === 0 ? "Active today" : `${selected.idleDays}d idle`}</span>{selected.group && <span>{data.groups.find(g => g.id === selected.group)?.name}</span>}{selected.protected && <span>Active project · protected</span>}{selected.archived && <span>{selected.archivePending ? "Waiting to be archived in the Claude app" : `Archived in ${selected.archiveScope === "codex" ? "Codex" : selected.archiveScope === "claude" ? "the Claude app" : "Hangar"}`}</span>}</div>
+            {selected.claudeLimit && !selected.archived && <ClaudeHandoff key={selected.limitOrigin || selected.key} machine={machine} source={{ session: selected.id }}
+              blocked={busy || selected.protected || !!selected.working} continued={handoffs.get(selected.limitOrigin || "")} onJob={onJob} />}
             {selected.status && (selected.status.detail || selected.status.needsAction) && <div className={`sl-status is-${selected.status.category}`} aria-label="Where the session stands">
               <span className="sl-status-label"><span className="sl-status-dot" aria-hidden="true" />{STATUS[selected.status.category] || "Last turn"}</span>
               {selected.status.detail && <p>{selected.status.detail}</p>}

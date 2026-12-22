@@ -446,6 +446,25 @@ class StepBack(unittest.TestCase):
 
 
 class OpenWith(unittest.TestCase):
+    def test_chatgpt_bundle_opens_a_blank_codex_session_in_the_project(self):
+        import io
+        import plistlib
+        from unittest import mock
+        from urllib.parse import parse_qs, urlsplit
+        from hangar_engine import desktop_sessions, launch
+        bundle = {"CFBundleIdentifier": "com.openai.codex", "CFBundleURLTypes": [{"CFBundleURLSchemes": ["codex"]}]}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(launch.sys, "platform", "darwin"), \
+                mock.patch.object(launch, "_mac_app", return_value=False), \
+                mock.patch.object(launch.Path, "open", side_effect=lambda *args: io.BytesIO(plistlib.dumps(bundle))), \
+                mock.patch.object(launch, "_open_os") as opened:
+            self.assertTrue(desktop_sessions.app_ready("codex"))
+            self.assertEqual(launch.open_in("codex", folder)["how"], "app")
+            link = urlsplit(opened.call_args.args[0])
+            self.assertEqual((link.scheme, link.netloc, link.path), ("codex", "threads", "/new"))
+            self.assertEqual(parse_qs(link.query), {"path": [folder]})
+            bundle["CFBundleIdentifier"] = "com.openai.chat"
+            self.assertFalse(desktop_sessions.app_ready("codex"))
+
     def test_github_desktop_opens_the_folder_as_a_repository(self):
         from unittest import mock
         from hangar_engine import launch

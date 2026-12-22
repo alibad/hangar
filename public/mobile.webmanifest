@@ -1,0 +1,14 @@
+{
+  "name": "Hangar Mobile",
+  "short_name": "Hangar",
+  "display": "standalone",
+  "id": "/mobile",
+  "start_url": "/mobile",
+  "scope": "/mobile",
+  "background_color": "#171B24",
+  "theme_color": "#171B24",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

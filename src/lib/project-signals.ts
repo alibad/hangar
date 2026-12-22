@@ -60,20 +60,22 @@ export type LeftOff<S extends SignalSession = SignalSession> = { text: string; a
 /** A session that touched more projects than this was a sweep across them, and its last line is about the sweep. */
 const FOCUSED = 3;
 
-/**
- * Where you left a project: your own "next" note when there is one, otherwise what its latest session ended on. A
- * session that worked on this project (and at most two others) wins over a newer sweep across many projects.
- */
-export function leftOff<S extends SignalSession>(repo: SignalRepo, sessions: S[]): LeftOff<S> | null {
-  const note = repo.meaning?.next?.trim();
-  if (note) return { text: firstLine(note), at: "", tone: "next" };
+/** Prefer the latest focused work for a project over a newer sweep across many projects. */
+export function latestProjectSession<S extends SignalSession>(id: string, sessions: readonly S[]): S | undefined {
   let last: S | undefined, sweep: S | undefined;
   for (const s of sessions) {
-    if (!live(s) || !s.projects.some(p => p.id === repo.id)) continue;
+    if (!live(s) || !s.projects.some(p => p.id === id)) continue;
     if (s.projects.length > FOCUSED) { if (!sweep || time(s.activityAt) > time(sweep.activityAt)) sweep = s; }
     else if (!last || time(s.activityAt) > time(last.activityAt)) last = s;
   }
-  last ||= sweep;
+  return last ?? sweep;
+}
+
+/** Where you left a project: your own next step, or what its latest session ended on. */
+export function leftOff<S extends SignalSession>(repo: SignalRepo, sessions: S[]): LeftOff<S> | null {
+  const note = repo.meaning?.next?.trim();
+  if (note) return { text: firstLine(note), at: "", tone: "next" };
+  const last = latestProjectSession(repo.id, sessions);
   if (!last) return null;
   const status = last.status;
   if (status?.category === "blocked") return { text: firstLine(status.needsAction) || firstLine(status.detail) || said(last), at: last.activityAt, tone: "ask", session: last };
@@ -85,8 +87,11 @@ export function leftOff<S extends SignalSession>(repo: SignalRepo, sessions: S[]
 export type IslandSuggestion = { island: string; name: string; folder: string; root: string; agree: number; sorted: number; repos: string[] };
 
 const MAIN_ROLES = ["canonical", "orphan", "vendor"];
+export const mainCheckoutIndex = (sites: readonly Pick<SignalSite, "role">[]) =>
+  sites.findIndex(site => MAIN_ROLES.includes(site.role));
+
 const mainFolder = (r: SignalRepo) => {
-  const site = r.sites.find(s => MAIN_ROLES.includes(s.role)) || r.sites[0];
+  const site = r.sites[mainCheckoutIndex(r.sites)] || r.sites[0];
   return site ? { root: site.root || "", rel: site.rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "") } : null;
 };
 const parentOf = (folder: string) => folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";

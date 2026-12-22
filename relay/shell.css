@@ -1,0 +1,18 @@
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-gray-950);color:var(--color-gray-100);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{color:inherit;background:none;font:inherit;letter-spacing:inherit;border:0;padding:0;margin:0}
+ol,li,p,h1,h2,pre{margin:0;padding:0}
+ol{list-style:none}
+img,svg{display:block}
+.relay{margin:clamp(20px,8vh,90px) auto 0;max-width:390px;text-align:center;line-height:1.55;padding:24px 18px;border:1px solid var(--cw-line);border-radius:20px;background:linear-gradient(155deg,var(--hangar-primary-soft),transparent 48%),var(--cw-panel)}
+.relay-mark{margin:auto}
+.relay strong{display:block;font-size:40px;letter-spacing:6px;font-variant-numeric:tabular-nums;margin:24px auto;color:var(--cw-accent)}
+.relay p{color:var(--cw-muted)}
+.relay button{margin:8px auto}
+.relay .hp{display:grid;gap:12px;margin-top:12px}
+.relay input{padding:12px;border:1px solid var(--cw-line);border-radius:12px;min-width:0;width:100%;font-size:16px;-webkit-text-security:disc}
+.relay input[readonly]{-webkit-text-security:none}
+.hm .relay ol{border:0;list-style:decimal;text-align:left;padding-left:25px}
+.hm .relay li:before{display:none}
+.hm .relay li{margin:0;padding:5px 0}
+.relay h1{font-size:26px}

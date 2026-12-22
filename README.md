@@ -185,6 +185,69 @@ right answers per machine, so the profile picks one:
 | image | mflux (MLX) | ComfyUI or Qwen-Image | not yet |
 | speech in / out | mlx-audio | Whisper / Kokoro | not yet |
 
+### Yoga Quest distribution pilot
+
+Run `node scripts/check-yoga-distribution.mjs` to verify that the public class
+library, web Studio, and Qatar store listings return the expected product pages.
+The check makes read-only requests and exits with an error if any page fails.
+
+Verify the signed-in journey with a test account on Studio, iOS, and Android.
+Save a sequence, finish Teach Mode, and complete a second class. On test
+devices with analytics enabled, confirm `activation_class_built`,
+`activation_class_taught`, and `activation_class_taught_twice` in Firebase.
+These milestones are recorded once per install. Verify the marketing site's
+analytics separately. For feedback, open the website form and the app's
+feedback composer on each platform, then verify a labeled test report reaches
+the configured inbox in the test environment.
+
+### Product SEO
+
+Open **Products → SEO** to check public landing pages and see Google Search
+performance where it is connected. Run the same assessment locally with
+`node scripts/check-product-seo.mjs`. Use `--saved` to read the last result and
+`--json` for page and keyword detail. Hangar checks discovered product domains
+and the additional pages and keywords in [`config/product-seo.json`](config/product-seo.json).
+
+Google Search Console requires the Search Console API, access to the matching
+verified properties and gcloud Application Default Credentials with
+`https://www.googleapis.com/auth/webmasters.readonly`. Use a Desktop OAuth
+client with gcloud's `--client-id-file` option and keep it outside the repo.
+To preserve the machine's other Google sign-ins, Hangar first looks for
+`search-console/application_default_credentials.json` beside its local
+database. Other Google integrations continue to use their own credentials.
+Google Analytics has its own connection under **Products → Set up Google
+Analytics**. Import the Google Cloud Desktop OAuth JSON, open Google sign-in
+in your regular browser, and then check the connection. Enable the Analytics
+Admin and Data APIs in that Cloud project. The OAuth grant is read-only and
+stored locally. Hangar uses a separate credential file for this connection,
+so authorizing Analytics does not replace shared gcloud credentials.
+Public page checks work without Google
+access. The [Product SEO skill](.agents/skills/product-seo/SKILL.md) explains how
+to interpret results.
+
+### Product distribution
+
+Open **Products → Distribution** and pick an app card or search the portfolio.
+The **Overview** pairs this week's next action with available usage and feedback.
+Find search traffic and public store and web links under **Reach**. Use
+**Usage & feedback** for app activity, recent issues and links to existing product
+admin consoles. Hangar uses portfolio and SEO reports, with launch plans and platform links in
+[`config/product-distribution.json`](config/product-distribution.json). Stack
+Quest has a read-only 28-day activity source. Hangar shows cohort-level counts
+from observed events without returning account identifiers to the browser.
+The **This week** view saves drafts, reviewed copy, outreach history, replies and
+weekly decisions in the local `distribution-campaigns.sqlite` file under
+`DATA_DIR`. Stack Quest's iPhone access campaign reads the retired signup form
+from Firestore and displays masked recipients. After reviewing the copy, prepare
+one addressed message at a time for the local mail app. Record sends and replies
+after they occur. Under **Tools**, connect Buffer using its API key. An approved
+social draft can then be saved to Buffer Ideas. Choose accounts, add media and
+schedule in Buffer. Record reach from the channel's own reporting. A feedback note produces a draft issue with a
+proposed fix and verification steps.
+
+Use the [Product Distribution skill](.agents/skills/product-distribution/SKILL.md)
+for the weekly workflow and tool choices.
+
 ---
 
 ## Quick start

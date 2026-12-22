@@ -4,10 +4,16 @@ import { dirname } from "node:path";
 
 export type Island = { id: string; name: string; repos: number; hidden?: boolean; custom?: boolean };
 type Project = { id: string; family: string; hidden?: boolean; hiddenByIsland?: string; notes?: Record<string, unknown>; [key: string]: unknown };
-export type WorldDocument = { repos: Project[]; families: Island[]; islands?: Island[]; stats?: Record<string, unknown>; [key: string]: unknown };
-type Preferences = { version: 1; names?: Record<string, string>; custom: Record<string, string>; hidden: Record<string, boolean>; assignments: Record<string, string>; reviewed?: Record<string, boolean>; projectVisibility?: Record<string, boolean>; attention?: Record<string, "focus" | "parked" | null> };
+type Attention = "focus" | "parked";
+export type WorldDocument = { repos: Project[]; families: Island[]; islands?: Island[]; stats?: Record<string, unknown>; productAttention?: Record<string, Attention>; productIslands?: Record<string, string>; [key: string]: unknown };
+type Preferences = { version: 1; names?: Record<string, string>; custom: Record<string, string>; hidden: Record<string, boolean>; assignments: Record<string, string>; reviewed?: Record<string, boolean>; projectVisibility?: Record<string, boolean>; attention?: Record<string, Attention | null>; productAttention?: Record<string, Attention>; productIslands?: Record<string, string>; productRepos?: Record<string, string[]>; removalReview?: Record<string, boolean> };
 const empty = (): Preferences => ({ version: 1, custom: {}, hidden: {}, assignments: {}, reviewed: {} });
 const owns = (value: object, key: string) => Object.hasOwn(value, key);
+const validProductKey = (value: unknown): value is string => typeof value === "string" && /^(?!.*\.\.)[a-z0-9][a-z0-9_./:@=+-]{0,159}$/i.test(value);
+const validRepoNames = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 300 &&
+  value.every(name => typeof name === "string" && name.length <= 160 && /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(name));
+const validProductRepos = (value: unknown): value is Record<string, string[]> => !!value && typeof value === "object" &&
+  !Array.isArray(value) && Object.entries(value).every(([key, names]) => validProductKey(key) && validRepoNames(names));
 
 export class IslandInputError extends Error {}
 export class IslandStorageError extends Error {}
@@ -24,9 +30,17 @@ export function organizeWorld(doc: WorldDocument, prefs: Preferences): WorldDocu
     const island = islands.get(id);
     if (island) island.hidden = hidden;
   }
+  const inheritedAttention = new Map<string, Attention>();
+  for (const [product, attention] of Object.entries(prefs.productAttention ?? {})) {
+    if (!prefs.productRepos || !owns(prefs.productRepos, product)) continue;
+    for (const name of prefs.productRepos[product]) {
+      if (attention === "focus" || !inheritedAttention.has(name)) inheritedAttention.set(name, attention);
+    }
+  }
   const repos = doc.repos.map(original => {
     const repo = { ...original };
     repo.organizationReviewed = !!(prefs.reviewed && owns(prefs.reviewed, repo.id) && prefs.reviewed[repo.id]);
+    repo.removalReview = !!(prefs.removalReview && owns(prefs.removalReview, repo.id) && prefs.removalReview[repo.id]);
     const priorIsland = repo.hiddenByIsland || repo.family;
     const hiddenLegacyBucket = legacyBuckets.has(priorIsland) && (owns(prefs.hidden, priorIsland) ? prefs.hidden[priorIsland] : !!doc.islands?.find(f => f.id === priorIsland)?.hidden);
     // Upstream island hiding is reversible separately from individual hiding.
@@ -39,6 +53,10 @@ export function organizeWorld(doc: WorldDocument, prefs: Preferences): WorldDocu
     if (repo.family === "uncategorized" && !islands.has(repo.family)) islands.set(repo.family, { id: repo.family, name: "Uncategorized", repos: 0 });
     if (prefs.projectVisibility && owns(prefs.projectVisibility, repo.id)) repo.hidden = prefs.projectVisibility[repo.id];
     if (prefs.attention && owns(prefs.attention, repo.id)) repo.attention = prefs.attention[repo.id];
+    else if (typeof repo.fullName === "string") {
+      const inherited = inheritedAttention.get(repo.fullName.toLowerCase());
+      if (inherited) repo.attention = inherited;
+    }
     const assigned = owns(prefs.assignments, repo.id) ? prefs.assignments[repo.id] : undefined;
     if (assigned && islands.has(assigned)) {
       repo.family = assigned;
@@ -56,6 +74,8 @@ export function organizeWorld(doc: WorldDocument, prefs: Preferences): WorldDocu
   const visibleCounts = new Map<string, number>();
   for (const repo of repos) if (!repo.hidden) visibleCounts.set(repo.family, (visibleCounts.get(repo.family) || 0) + 1);
   return { ...doc, repos, islands: all, families: all.filter(f => !f.hidden && visibleCounts.has(f.id)).map(f => ({ ...f, repos: visibleCounts.get(f.id)! })),
+    productAttention: prefs.productAttention,
+    productIslands: prefs.productIslands,
     stats: { ...doc.stats, repos: repos.filter(r => !r.hidden).length, hidden: repos.filter(r => r.hidden).length } };
 }
 
@@ -67,15 +87,68 @@ function change(doc: WorldDocument, previous: Preferences, raw: unknown): { pref
   const world = organizeWorld(doc, preferences);
   const islands = world.islands!;
   if (body.action === "set-project-state") {
-    if (!Array.isArray(body.repos) || !body.repos.length || body.repos.length > 300 || body.repos.some(id => typeof id !== "string" || !doc.repos.some(r => r.id === id))) throw new IslandInputError("Choose indexed projects to update.");
+    const products = body.products === undefined ? [] : body.products;
+    if (!Array.isArray(products) || !products.every(validProductKey) || products.length > 300) throw new IslandInputError("Choose products from the portfolio.");
+    if (!Array.isArray(body.repos) || (!body.repos.length && !products.length) || body.repos.length > 300 || body.repos.some(id => typeof id !== "string" || !doc.repos.some(r => r.id === id))) throw new IslandInputError("Choose indexed projects to update.");
     const visibility = owns(body, "hidden"), attention = owns(body, "attention");
     if ((!visibility && !attention) || (visibility && typeof body.hidden !== "boolean") || (attention && body.attention !== null && body.attention !== "focus" && body.attention !== "parked")) throw new IslandInputError("Choose visibility or a work status.");
+    if (products.length && (!attention || visibility)) throw new IslandInputError("Choose a work status for the selected products.");
+    if (body.focusOnly === true && (!attention || body.attention !== null || visibility)) throw new IslandInputError("Choose projects to take out of Focus.");
+    const productRepos = body.productRepos;
+    if (productRepos !== undefined && (!validProductRepos(productRepos) || Object.keys(productRepos).some(id => !products.includes(id)))) {
+      throw new IslandInputError("Choose exact repository names for the selected products.");
+    }
     if (visibility && body.hidden === false && world.repos.some(r => body.repos instanceof Array && body.repos.includes(r.id) && r.hiddenByIsland)) throw new IslandInputError("Restore the hidden island in Manage islands first.");
     preferences.projectVisibility ||= {};
     preferences.attention ||= {};
-    for (const id of body.repos) {
+    const repos = new Set(body.repos);
+    const linked = new Set(Object.values(productRepos ?? {}).flat());
+    for (const repo of doc.repos) {
+      if (typeof repo.fullName === "string" && linked.has(repo.fullName.toLowerCase())) repos.add(repo.id);
+    }
+    if (repos.size > 300) throw new IslandInputError("Choose up to 300 map projects.");
+    const focused = body.focusOnly === true ? new Set(world.repos.filter(repo => repo.attention === "focus").map(repo => repo.id)) : null;
+    for (const id of repos) {
       if (visibility) Object.defineProperty(preferences.projectVisibility, id, { value: body.hidden, enumerable: true, writable: true, configurable: true });
-      if (attention) Object.defineProperty(preferences.attention, id, { value: body.attention, enumerable: true, writable: true, configurable: true });
+      if (attention && (!focused || focused.has(id))) Object.defineProperty(preferences.attention, id, { value: body.attention, enumerable: true, writable: true, configurable: true });
+    }
+    if (products.length) {
+      preferences.productAttention ||= {};
+      preferences.productRepos ||= {};
+      for (const id of products) {
+        if (focused && (!owns(preferences.productAttention, id) || preferences.productAttention[id] !== "focus")) continue;
+        if (body.attention === null) {
+          delete preferences.productAttention[id];
+          delete preferences.productRepos[id];
+        } else {
+          Object.defineProperty(preferences.productAttention, id, { value: body.attention, enumerable: true, writable: true, configurable: true });
+          if (productRepos && owns(productRepos, id)) {
+            Object.defineProperty(preferences.productRepos, id, { value: productRepos[id], enumerable: true, writable: true, configurable: true });
+          }
+        }
+      }
+    }
+    return { preferences };
+  }
+  if (body.action === "set-removal-review" || body.action === "confirm-hide-reviewed") {
+    const repos = body.repos;
+    if (!Array.isArray(repos) || !repos.length || repos.length > 300 || repos.some(id => typeof id !== "string" || !doc.repos.some(r => r.id === id))) {
+      throw new IslandInputError("Choose indexed projects to review.");
+    }
+    const review = preferences.removalReview ??= {};
+    if (body.action === "set-removal-review") {
+      if (typeof body.queued !== "boolean") throw new IslandInputError("Choose whether to flag these projects for review.");
+      for (const id of repos) {
+        if (body.queued) Object.defineProperty(review, id, { value: true, enumerable: true, writable: true, configurable: true });
+        else delete review[id];
+      }
+    } else {
+      if (repos.some(id => !owns(review, id) || !review[id])) throw new IslandInputError("Flag these projects for review before confirming.");
+      const visibility = preferences.projectVisibility ??= {};
+      for (const id of repos) {
+        Object.defineProperty(visibility, id, { value: true, enumerable: true, writable: true, configurable: true });
+        delete review[id];
+      }
     }
     return { preferences };
   }
@@ -111,6 +184,16 @@ function change(doc: WorldDocument, previous: Preferences, raw: unknown): { pref
     preferences.hidden[island.id] = body.action === "hide-island";
     return { preferences, island: island.id };
   }
+  if (body.action === "set-product-island") {
+    if (!validProductKey(body.product)) throw new IslandInputError("Choose a product from the portfolio.");
+    const assignments = preferences.productIslands ??= {};
+    if (body.island === null) delete assignments[body.product];
+    else {
+      if (!island || island.hidden || island.id === "uncategorized") throw new IslandInputError("Choose a visible named island.");
+      Object.defineProperty(assignments, body.product, { value: island.id, enumerable: true, writable: true, configurable: true });
+    }
+    return { preferences };
+  }
   if (body.action === "assign-island") {
     if (!island || island.hidden) throw new IslandInputError("Choose a visible island.");
     if (!Array.isArray(body.repos) || !body.repos.length || body.repos.length > 300 || body.repos.some(id => typeof id !== "string" || !doc.repos.some(r => r.id === id))) throw new IslandInputError("Choose indexed projects to move.");
@@ -143,6 +226,12 @@ export function createIslandStore(file: string) {
     const prefs = raw as Preferences;
     const recordOf = (value: unknown, kind: string) => !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(v => typeof v === kind);
     if (!prefs || prefs.version !== 1 || (prefs.names !== undefined && !recordOf(prefs.names, "string")) || !recordOf(prefs.custom, "string") || !recordOf(prefs.hidden, "boolean") || !recordOf(prefs.assignments, "string") || (prefs.reviewed !== undefined && !recordOf(prefs.reviewed, "boolean")) || (prefs.projectVisibility !== undefined && !recordOf(prefs.projectVisibility, "boolean")) || (prefs.attention !== undefined && (!prefs.attention || typeof prefs.attention !== "object" || Array.isArray(prefs.attention) || Object.values(prefs.attention).some(v => v !== null && v !== "focus" && v !== "parked")))) throw new IslandStorageError("Island preferences use an unsupported format. The saved file has been left intact.");
+    if (prefs.productAttention !== undefined && (!recordOf(prefs.productAttention, "string") ||
+      Object.entries(prefs.productAttention).some(([key, value]) => !validProductKey(key) || (value !== "focus" && value !== "parked")))) throw new IslandStorageError("Product priorities use an unsupported format. The saved file has been left intact.");
+    if (prefs.productIslands !== undefined && (!recordOf(prefs.productIslands, "string") ||
+      !Object.keys(prefs.productIslands).every(validProductKey))) throw new IslandStorageError("Product islands use an unsupported format. The saved file has been left intact.");
+    if (prefs.productRepos !== undefined && !validProductRepos(prefs.productRepos)) throw new IslandStorageError("Product links use an unsupported format. The saved file has been left intact.");
+    if (prefs.removalReview !== undefined && !recordOf(prefs.removalReview, "boolean")) throw new IslandStorageError("Removal review uses an unsupported format. The saved file has been left intact.");
     return prefs;
   }
   return {

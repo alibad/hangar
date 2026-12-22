@@ -18,5 +18,6 @@ export async function register() {
     if (process.env.NEXT_PUBLIC_HANGAR_RUNTIME !== "hosted" && !process.env.VERCEL) {
       await import("./lib/tailnet").then(tailnet => tailnet.keepGate()).catch(() => { /* Machines shows why. */ });
     }
+    await import("./lib/mobile-relay").then(relay => relay.ensureRelay()).catch(() => {});
   }
 }

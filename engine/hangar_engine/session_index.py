@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, local
+from . import claude_limits, config, local
 
 MAX_FILES = 2000
 MAX_HELPERS = 4000
@@ -185,7 +185,12 @@ def ingest(state, record):
             and not record.get("isMeta") and not record.get("isSidechain"):
         content = msg.get("content")
         blocks = content if isinstance(content, list) else [{"type": "text", "text": content}] if isinstance(content, str) else []
-        if record["type"] == "assistant":
+        state["claudeLimit"] = claude_limits.assistant_limit(record)
+        state.pop("limitOrigin", None)
+        if state["claudeLimit"]:
+            state["limitOrigin"] = claude_limits.origin(state["id"], record)
+            state["state"] = "interrupted"
+        elif record["type"] == "assistant":
             state["state"] = "completed" if msg.get("stop_reason") in ("end_turn", "stop_sequence") else "working"
         elif any(isinstance(b, dict) and str(b.get("text", "")).startswith("[Request interrupted") for b in blocks):
             state["state"] = "interrupted"
@@ -275,6 +280,25 @@ def update_file(path, provider, previous=None, make=None, take=None, want=None):
     return state
 
 
+def backfill_limit(path, entry):
+    if "claudeLimit" in entry:
+        return
+    entry["claudeLimit"] = False
+    with path.open("rb") as stream:
+        stream.seek(max(0, entry["offset"] - 262144))
+        for line in reversed(stream.read(262144).splitlines()):
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or record.get("isMeta") or record.get("isSidechain"):
+                continue
+            if record.get("type") in ("assistant", "user"):
+                if claude_limits.assistant_limit(record):
+                    entry.update(claudeLimit=True, state="interrupted", limitOrigin=claude_limits.origin(entry["id"], record))
+                return
+
+
 def parent_of(helper):
     """Claude keeps a helper agent's transcript at <project>/<session>/subagents/agent-<id>.jsonl, and a workflow's
     agents one folder down, under subagents/workflows/<run>/."""
@@ -333,6 +357,8 @@ def collect():
         for _, provider, path in candidates[:MAX_FILES]:
             try:
                 files[str(path)] = update_file(path, provider, old.get(str(path)))
+                if provider == "claude":
+                    backfill_limit(path, files[str(path)])
                 files[str(path)]["nativeArchived"] = provider == "codex" and "archived_sessions" in path.parts
             except OSError:
                 continue
@@ -385,6 +411,7 @@ def timeline(doc, overlay, repo_id=None, limit=300):
         projects = list(touched.values())
         count = sum(len(p["files"]) for p in projects)
         sessions.append({"id": entry["id"], "provider": entry["provider"], "model": entry["model"],
+                         "claudeLimit": entry.get("claudeLimit", False), "limitOrigin": entry.get("limitOrigin"),
                          "title": entry.get("title", ""),
                          "updatedAt": entry["updatedAt"], "state": entry["state"], "projects": projects,
                          "lastEventAt": entry.get("lastEvent"), "nativeArchived": entry.get("nativeArchived", False),

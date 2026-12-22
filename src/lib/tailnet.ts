@@ -37,7 +37,7 @@ function keeper(): GateKeeper {
   held.hangarGateKeeper = createGateKeeper({
     wanted: visible,
     address: async () => { const net = await tailnet(); return net.state === "running" && net.self ? net.self.ip : null; },
-    create: () => createGate({ caller: address => tailnetWhois(address), decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } }),
+    create: () => createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } }),
     port: GATE_PORT,
   });
   return held.hangarGateKeeper;

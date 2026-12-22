@@ -18,6 +18,68 @@ async function fixture(t) {
   return { file, store: createIslandStore(file) };
 }
 
+test("a product with no repository can save and clear a priority in the same batch as a linked project", async t => {
+  const { file, store } = await fixture(t);
+  const doc = document();
+  await store.update(doc, { action: "set-project-state", repos: ["one"], products: ["narrate.humanquest.net"], attention: "focus" });
+  const fresh = createIslandStore(file);
+  let world = await fresh.apply(doc);
+  assert.equal(world.repos[0].attention, "focus");
+  assert.equal(world.productAttention["narrate.humanquest.net"], "focus");
+  assert.equal(world.repos.length, doc.repos.length);
+  await fresh.update(doc, { action: "set-project-state", repos: [], products: ["narrate.humanquest.net"], attention: null });
+  world = await store.apply(doc);
+  assert.equal(world.repos[0].attention, "focus");
+  assert.deepEqual(world.productAttention, {});
+});
+
+test("product Focus updates exact linked projects and reaches newly indexed repositories", async t => {
+  const { file, store } = await fixture(t);
+  const doc = document();
+  doc.repos[0].fullName = "Ali/App-Web";
+  doc.repos[1].fullName = "Other/App-Web";
+  const product = "app.example.com";
+  const productRepos = { [product]: ["ali/app-web", "ali/app-ios"] };
+  await store.update(doc, { action: "set-project-state", repos: [], products: [product], productRepos, attention: "focus" });
+  doc.repos.push({ id: "mobile", family: "product", fullName: "Ali/App-iOS" });
+  let world = await createIslandStore(file).apply(doc);
+  assert.equal(world.repos[0].attention, "focus");
+  assert.equal(world.repos[1].attention, undefined);
+  assert.equal(world.repos[2].attention, "focus");
+  await store.update(doc, { action: "set-project-state", repos: ["mobile"], attention: "parked" });
+  world = await store.apply(doc);
+  assert.equal(world.repos[2].attention, "parked");
+  await store.update(doc, { action: "set-project-state", repos: [], products: [product], productRepos, attention: null, focusOnly: true });
+  world = await store.apply(doc);
+  assert.equal(world.repos[0].attention, null);
+  assert.equal(world.repos[2].attention, "parked");
+  assert.deepEqual(world.productAttention, {});
+});
+
+test("flagging is durable and hiding requires a separate confirmation of queued repositories", async t => {
+  const { file, store } = await fixture(t);
+  const doc = document();
+  await store.update(doc, { action: "set-project-state", repos: ["one"], attention: "focus" });
+  await store.update(doc, { action: "set-removal-review", repos: ["one"], queued: true });
+  const fresh = createIslandStore(file);
+  let world = await fresh.apply(doc);
+  assert.equal(world.repos[0].removalReview, true);
+  assert.ok(!world.repos[0].hidden);
+  await assert.rejects(fresh.update(doc, { action: "confirm-hide-reviewed", repos: ["one", "two"] }), /Flag these/);
+  assert.ok(!(await fresh.apply(doc)).repos[0].hidden);
+  await fresh.update(doc, { action: "set-removal-review", repos: ["one"], queued: false });
+  assert.equal((await fresh.apply(doc)).repos[0].removalReview, false);
+  await fresh.update(doc, { action: "set-removal-review", repos: ["one"], queued: true });
+  await fresh.update(doc, { action: "confirm-hide-reviewed", repos: ["one"] });
+  world = await fresh.apply(doc);
+  assert.equal(world.repos[0].hidden, true);
+  assert.equal(world.repos[0].removalReview, false);
+  assert.equal(world.repos[0].attention, "focus");
+  assert.deepEqual(world.repos[0].sites, doc.repos[0].sites);
+  await fresh.update(doc, { action: "set-project-state", repos: ["one"], hidden: false });
+  assert.equal((await fresh.apply(doc)).repos[0].hidden, false);
+});
+
 test("create, assign, hide, restore persists without changing source projects", async t => {
   const { file, store } = await fixture(t);
   const doc = document(), before = structuredClone(doc);
@@ -203,4 +265,22 @@ test("hidden island cannot be bypassed and invalid batches are atomic", async t 
     { action: "set-project-state", repos: ["one"], hidden: "true" },
   ]) await assert.rejects(store.update(doc, body));
   assert.equal(await readFile(file, "utf8"), before);
+});
+
+test("a standalone product follows its island through a rename without moving any project", async t => {
+  const { file, store } = await fixture(t);
+  const doc = document();
+  const original = await store.apply(doc);
+  const { island } = await store.update(doc, { action: "create-island", name: "Side" });
+  const assign = { action: "set-product-island", product: "standalone", island };
+  await store.update(doc, assign);
+  await store.update(doc, { action: "rename-island", island, name: "Side Projects" });
+  const world = await createIslandStore(file).apply(doc);
+  assert.equal(world.productIslands.standalone, island);
+  assert.deepEqual(world.repos, original.repos);
+  await assert.rejects(store.update(doc, { ...assign, island: "unknown" }), /visible named/);
+  await store.update(doc, { action: "hide-island", island });
+  await assert.rejects(store.update(doc, assign), /visible named/);
+  await store.update(doc, { ...assign, island: null });
+  assert.deepEqual((await store.apply(doc)).productIslands, {});
 });

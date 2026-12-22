@@ -65,13 +65,12 @@ export type SourceState = {
   /** analytics only: what the owner must do before numbers show. */
   state?: "ok" | "signin" | "enable" | "error" | "off";
   message?: string;
-  command?: string;
   link?: string;
   at?: string;
 };
 
 /** Bumped whenever the report's shape changes, so an older cached report is read again rather than misread. */
-export const PRODUCTS_SCHEMA = 2;
+export const PRODUCTS_SCHEMA = 3;
 
 export type ProductsReport = {
   schema: number;

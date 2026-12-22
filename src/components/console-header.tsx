@@ -3,11 +3,11 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
-import { RefreshCw, Server } from "lucide-react";
+import { PlayCircle, RefreshCw, Server } from "lucide-react";
 import { CommandPalette, type ConsoleTab } from "@/components/command-palette";
 import { ThemePicker } from "@/components/theme-picker";
 import { useTheme } from "@/components/theme-provider";
-import { getHost } from "@/lib/host";
+import { getHost, getHostId } from "@/lib/host";
 
 type Props = {
   machineCapacity: ReactNode;
@@ -63,6 +63,13 @@ export default function ConsoleHeader({
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
           {machineCapacity}
+          {getHostId() === "b5" && (
+            <a href="http://127.0.0.1:3370/" target="_blank" rel="noreferrer"
+              className="hidden h-9 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-xs font-medium text-gray-200 transition hover:border-gray-500 hover:text-gray-100 md:inline-flex"
+              aria-label="Open app tours" title="Open app tours">
+              <PlayCircle className="h-4 w-4" aria-hidden="true" />Tours
+            </a>
+          )}
           <CommandPalette active={active} onSelect={onSelect} />
           <button type="button" onClick={onRefresh} disabled={refreshing} aria-label={refreshing ? "Refreshing console" : "Refresh console"} className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-800 text-gray-500 transition hover:border-gray-600 hover:text-gray-100 disabled:opacity-50 md:h-9 md:w-9">
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />

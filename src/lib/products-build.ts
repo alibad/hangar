@@ -28,6 +28,7 @@ export type ProductsConfig = {
   hide: string[];
   products: Record<string, ConfigProduct>;
   editions?: Record<string, { id: string; name: string; domain: string }[]>;
+  groups?: { id: string; name: string; members: string[]; repos: string[] }[];
 };
 
 export type VercelProject = {
@@ -98,7 +99,7 @@ type Draft = {
   name: string;
   projects: VercelProject[];
   repos: Set<string>;
-  label: string | null;
+  labels: Set<string>;
   ga4: Set<string>;
 };
 
@@ -126,7 +127,7 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
     projects.forEach((v) => claimedProjects.add(lower(v.name)));
     const repos = new Set((p.repos ?? []).map(fullRepo));
     projects.forEach((v) => v.repo && repos.add(v.repo));
-    drafts.push({ id, name: p.name || prettyName(id), projects, repos, label: p.feedbackLabel ?? null, ga4: new Set(p.ga4 ?? []) });
+    drafts.push({ id, name: p.name || prettyName(id), projects, repos, labels: new Set(p.feedbackLabel ? [p.feedbackLabel] : []), ga4: new Set(p.ga4 ?? []) });
   }
 
   // 2. Every other Vercel project is a product of its own, with the repository it builds from.
@@ -137,13 +138,13 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
       for (const { id, name, domain } of editions) {
         if (hidden(domain) || hidden(id) || config.products[id]) continue;
         const site = { ...v, domains: [domain], repo: null };
-        drafts.push({ id, name, projects: [site], repos: new Set(), label: null, ga4: new Set() });
+        drafts.push({ id, name, projects: [site], repos: new Set(), labels: new Set(), ga4: new Set() });
       }
       continue;
     }
     const owner = v.repo ? drafts.find((d) => !d.projects.length && [...d.repos].some((r) => lower(r) === lower(v.repo!))) : undefined;
     if (owner) { owner.projects.push(v); continue; }
-    drafts.push({ id: lower(v.name), name: prettyName(v.name), projects: [v], repos: new Set(v.repo ? [v.repo] : []), label: null, ga4: new Set() });
+    drafts.push({ id: lower(v.name), name: prettyName(v.name), projects: [v], repos: new Set(v.repo ? [v.repo] : []), labels: new Set(), ga4: new Set() });
   }
 
   // 3. Every repository that takes feedback and belongs to no product yet. The shared inbox is split by label instead.
@@ -152,12 +153,12 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
   const taken = claimedRepos();
   for (const r of input.repos) {
     if (!r.hasFeedback || lower(r.repo) === inbox || taken.has(lower(r.repo)) || hidden(r.repo)) continue;
-    drafts.push({ id: lower(repoName(r.repo)), name: prettyName(repoName(r.repo)), projects: [], repos: new Set([r.repo]), label: null, ga4: new Set() });
+    drafts.push({ id: lower(repoName(r.repo)), name: prettyName(repoName(r.repo)), projects: [], repos: new Set([r.repo]), labels: new Set(), ga4: new Set() });
   }
   const shared = inbox ? repoByName.get(inbox) : undefined;
   for (const label of Object.keys(shared?.byLabel ?? {})) {
-    if (drafts.some((d) => d.label && lower(d.label) === lower(label))) continue;
-    drafts.push({ id: lower(label.replace(/^app:/, "")), name: prettyName(label), projects: [], repos: new Set(), label, ga4: new Set() });
+    if (drafts.some((d) => [...d.labels].some((known) => lower(known) === lower(label)))) continue;
+    drafts.push({ id: lower(label.replace(/^app:/, "")), name: prettyName(label), projects: [], repos: new Set(), labels: new Set([label]), ga4: new Set() });
   }
 
   // Two drafts with one id (a repo named like a Vercel project): keep the first, fold the second in.
@@ -167,8 +168,19 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
     if (!seen) { byId.set(d.id, d); continue; }
     seen.projects.push(...d.projects);
     d.repos.forEach((r) => seen.repos.add(r));
-    seen.label ??= d.label;
+    d.labels.forEach((label) => seen.labels.add(label));
     d.ga4.forEach((g) => seen.ga4.add(g));
+  }
+
+  for (const group of config.groups ?? []) {
+    const members = group.members.flatMap(id => byId.get(id) ?? []);
+    if (!members.length || config.products[group.id]?.hidden) continue;
+    const projects = new Map(members.flatMap(member => member.projects.map(project => [project.id, project] as const)));
+    const repos = new Map([...members.flatMap(member => [...member.repos]), ...group.repos.filter(repo => !hidden(repo))]
+      .map(repo => [lower(repo), repo]));
+    for (const member of members) byId.delete(member.id);
+    byId.set(group.id, { id: group.id, name: group.name, projects: [...projects.values()], repos: new Set(repos.values()),
+      labels: new Set(members.flatMap(member => [...member.labels])), ga4: new Set(members.flatMap(member => [...member.ga4])) });
   }
 
   const products: Product[] = [];
@@ -179,12 +191,12 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
 
     // Feedback: the product's own repositories, plus its label in the shared inbox.
     const sources = [...d.repos].map((r) => repoByName.get(lower(r))).filter((r): r is RepoFeedback => !!r && lower(r.repo) !== inbox);
-    const labelled = d.label && shared?.byLabel ? Object.entries(shared.byLabel).find(([l]) => lower(l) === lower(d.label!))?.[1] : undefined;
-    const pools = [...sources.filter((s) => s.hasFeedback), ...(labelled ? [labelled] : [])];
+    const labelled = Object.entries(shared?.byLabel ?? {}).filter(([name]) => [...d.labels].some(label => lower(label) === lower(name)));
+    const pools = [...sources.filter((s) => s.hasFeedback), ...labelled.map(([, feedback]) => feedback)];
     const recent = pools.flatMap((s) => s.recent).sort((a, b) => time(b.at) - time(a.at));
     // Every place reports land: the product's repositories with a feedback label, and its label in the shared inbox.
     const where: FeedbackPlace[] = sources.filter((s) => s.hasFeedback).map((s) => ({ repo: s.repo, label: null, open: s.open, total: s.total, public: s.public }));
-    if (labelled && shared) where.push({ repo: shared.repo, label: d.label, open: labelled.open, total: labelled.total, public: shared.public });
+    if (shared) for (const [label, feedback] of labelled) where.push({ repo: shared.repo, label, open: feedback.open, total: feedback.total, public: shared.public });
     where.sort((a, b) => b.open - a.open || b.total - a.total);
 
     // Releases.

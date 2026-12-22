@@ -1,45 +1,71 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Copy, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
 import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
-import { MAX_FOCUS, MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
+import { getHostId } from "@/lib/host";
+import { localTourUrl } from "./local-tours";
+import { MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
+import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges,
+  type Priority, type PriorityAtlas } from "@/lib/project-priorities";
+import ProjectPriorityPicker from "../project-priority-picker";
+import ProductDistributionView from "./distribution-view";
+import PortfolioPlan from "./portfolio-plan";
+import { ConnectAnalytics } from "./connect-analytics";
+import { productArt } from "@/lib/product-art";
+import { ProductSurface, ProductEmblem, Tile, compact, change } from "./product-surface";
 import "./products.css";
 import AssessmentExperiments from "./assessment-experiments";
 
-type Filter = "focus" | "attention" | "all" | "quiet";
-const FILTERS: Filter[] = ["focus", "attention", "all", "quiet"];
+type Filter = "focus" | "attention" | "all" | "quiet" | "distribution" | "plan";
+const FILTERS: Filter[] = ["plan", "focus", "attention", "all", "quiet", "distribution"];
 const FILTER_KEY = "hangar-products-filter";
 const INBOX_SHOWN = 6;
 
 /** A repository as Hangar's World knows it: its project id, name, logo and whether it is checked out here. */
-type Logo = { id: string; name: string; hash?: string; here: boolean; dirty: number };
+type Logo = { id: string; name: string; hash?: string; here: boolean; dirty: number; attention: Priority };
 
 /** The World's projects by owner/name, so a product can show its repositories' logos and open them as projects. */
-function useRepoLogos() {
+function useRepoLogos(active: boolean) {
   const [logos, setLogos] = useState<Map<string, Logo>>(new Map());
+  const [atlas, setAtlas] = useState<PriorityAtlas | null>(null);
+  const [atlasError, setAtlasError] = useState("");
+  const reload = useRef<() => void>(() => {});
   useEffect(() => {
+    if (!active) return;
     let live = true;
-    fetch("/api/world/local/proxy/atlas").then((r) => (r.ok ? r.json() : null)).then((atlas) => {
-      if (!live || !atlas?.repos) return;
-      const next = new Map<string, Logo>();
-      for (const r of atlas.repos as { id: string; name: string; fullName?: string | null; onMachine?: boolean; sites?: { dirty?: number; logo?: { hash: string } }[] }[]) {
-        // A folder with no GitHub remote has no fullName; it can't be any product's repository.
-        if (r.fullName) next.set(r.fullName.toLowerCase(), { id: r.id, name: r.name, hash: r.sites?.find((s) => s.logo)?.logo?.hash, here: !!r.onMachine,
-          dirty: (r.sites ?? []).reduce((n, s) => n + (s.dirty || 0), 0) });
-      }
-      setLogos(next);
-    }).catch(() => { /* initials instead */ });
-    return () => { live = false; };
-  }, []);
-  return logos;
+    let version = 0;
+    function load() {
+      const request = ++version;
+      fetch("/api/world/local/proxy/atlas", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((atlas: PriorityAtlas | null) => {
+        if (!live || request !== version) return;
+        if (!atlas?.repos) throw new Error("The World map is unavailable.");
+        const next = new Map<string, Logo>();
+        for (const r of atlas.repos) {
+          if (r.fullName) next.set(r.fullName.toLowerCase(), { id: r.id, name: r.name, hash: r.sites?.find((s) => s.logo)?.logo?.hash, here: !!r.onMachine,
+            attention: priorityOf(r), dirty: (r.sites ?? []).reduce((n, s) => n + (s.dirty || 0), 0) });
+        }
+        setLogos(next);
+        setAtlas(atlas);
+        setAtlasError("");
+      }).catch(() => {
+        if (live && request === version) setAtlasError("Could not refresh the World islands and project priorities.");
+      });
+    }
+    reload.current = load;
+    load();
+    const unwatch = watchPriorityChanges("local", load);
+    window.addEventListener("focus", load);
+    return () => { live = false; unwatch(); window.removeEventListener("focus", load); reload.current = () => {}; };
+  }, [active]);
+  return { logos, atlas, atlasError, reload };
 }
-const logoUrl = (l: Logo) => `/api/world/local/proxy/logo?repo=${encodeURIComponent(l.id)}&v=${encodeURIComponent(l.hash ?? "")}`;
+const logoUrl = (l: Pick<Logo, "id" | "hash">) => `/api/world/local/proxy/logo?repo=${encodeURIComponent(l.id)}&v=${encodeURIComponent(l.hash ?? "")}`;
 
 /** A product's repositories, each opening its project in Hangar (or GitHub, when Hangar's map doesn't have it). */
 /** Every repository a product names (its own and its sites'), as lower-case owner/name. */
-const productRepos = (p: Product) => [...new Set([...p.repos, ...p.sites.map((s) => s.repo).filter(Boolean) as string[]].map((r) => r.toLowerCase()))];
+const productRepos = productRepositories;
 
 function ProductProjects({ product: p, logos }: { product: Product; logos: Map<string, Logo> }) {
   const repos = productRepos(p);
@@ -60,34 +86,10 @@ function ProductProjects({ product: p, logos }: { product: Product; logos: Map<s
 
 function Emblem({ product, logos, size = 40 }: { product: Product; logos: Map<string, Logo>; size?: number }) {
   const sources = useMemo(() => {
-    // The live site's own icon first (what people see), then the repository's logo, then the site's favicon.ico.
-    const out: string[] = product.icon ? [product.icon] : [];
-    const repos = [...product.sites.map((s) => s.repo).filter(Boolean) as string[], ...product.repos];
-    for (const r of repos) {
-      const l = logos.get(r.toLowerCase());
-      if (l?.hash) { out.push(logoUrl(l)); break; }
-    }
-    if (product.domain && !product.domain.endsWith(".vercel.app")) out.push(`https://${product.domain}/favicon.ico`);
-    return out;
+    const { icon, logo, favicon } = productArt(product, logos);
+    return [icon, logo && logoUrl(logo), favicon].filter((url): url is string => !!url);
   }, [product, logos]);
-  const [tried, setTried] = useState(0);
-  useEffect(() => setTried(0), [sources]);
-  const src = sources[tried];
-  return <span className="pr-emblem" style={{ width: size, height: size }} aria-hidden="true">
-    {src ? <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setTried((n) => n + 1)} /> : <b>{product.name.slice(0, 2).toUpperCase()}</b>}
-  </span>;
-}
-
-function change(week: number | null, previous: number | null) {
-  if (week == null || previous == null || previous === 0) return null;
-  return Math.round(((week - previous) / previous) * 100);
-}
-
-const compact = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
-
-function Tile({ icon, value, label, tone, sub, onClick }: { icon: ReactNode; value: string; label: string; tone: string; sub?: ReactNode; onClick?: () => void }) {
-  const body = <><span className="pr-tile-icon">{icon}</span><span className="pr-tile-value">{value}</span><span className="pr-tile-label">{label}</span>{sub && <span className="pr-tile-sub">{sub}</span>}</>;
-  return onClick ? <button type="button" className={`pr-tile is-${tone}`} onClick={onClick}>{body}</button> : <div className={`pr-tile is-${tone}`}>{body}</div>;
+  return <ProductEmblem name={product.name} sources={sources} size={size} />;
 }
 
 function IssueRow({ issue, product, logos }: { issue: FeedbackIssue; product?: Product; logos: Map<string, Logo> }) {
@@ -102,46 +104,23 @@ function IssueRow({ issue, product, logos }: { issue: FeedbackIssue; product?: P
   </li>;
 }
 
-function StarButton({ product: p, starred, onStar }: { product: Product; starred: boolean; onStar: () => void }) {
-  return <button type="button" className={`pr-star${starred ? " is-on" : ""}`} aria-pressed={starred} onClick={onStar}
+function StarButton({ product: p, starred, onStar }: { product: Product; starred: boolean; onStar?: () => void }) {
+  return <button type="button" className={`pr-star${starred ? " is-on" : ""}`} aria-pressed={starred} onClick={onStar} disabled={!onStar}
     aria-label={starred ? `Take ${p.name} out of Focus` : `Add ${p.name} to Focus`} title={starred ? "In Focus. Click to take it out." : "Add to Focus"}>
     <Star size={16} fill={starred ? "currentColor" : "none"} aria-hidden="true" />
   </button>;
 }
 
-function ProductCard({ product: p, logos, open, onToggle, starred, onStar }: { product: Product; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar: () => void }) {
-  const tone = p.releases.failed ? "fail" : p.feedback.week ? "new" : p.publicRepos.length ? "public" : p.quiet ? "quiet" : "calm";
-  const delta = change(p.usage.week, p.usage.previous);
+function ProductCard({ product: p, logos, open, onToggle, starred, onStar }: { product: Product; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
   const last = p.releases.last;
-  return <article className={`pr-card is-${tone}${open ? " is-open" : ""}${starred ? " is-starred" : ""}`}>
-    <StarButton product={p} starred={starred} onStar={onStar} />
-    <button type="button" className="pr-card-main" aria-expanded={open} onClick={onToggle}>
-      <span className="pr-card-head">
-        <Emblem product={p} logos={logos} />
-        <span className="pr-card-name"><b>{p.name}</b><small>{p.domain ?? p.repos[0] ?? "No site"}</small></span>
-        {p.publicRepos.length > 0 && <span className="pr-flag" title={`Public repository: feedback filed in ${p.publicRepos.join(", ")} is public`}><Globe size={13} />Public</span>}
-      </span>
-      <span className="pr-card-stats">
-        <span className={`pr-stat${p.feedback.week ? " is-hot" : ""}`} title={`${p.feedback.week} new this week · ${p.feedback.open} open · ${p.feedback.total} ever`}>
-          <MessageSquare size={14} aria-hidden="true" />
-          {p.feedback.week ? <><b>{p.feedback.week}</b><span>new</span></> : <b className="is-dim">{p.feedback.open || "–"}</b>}
-          {p.feedback.week > 0 && p.feedback.open > 0 && <small>{p.feedback.open} open</small>}
-          {!p.feedback.week && p.feedback.open > 0 && <span>open</span>}
-        </span>
-        <span className="pr-stat" title={p.usage.properties.length ? `Active users this week, from ${p.usage.properties.map((x) => x.name).join(", ")}` : "No Google Analytics property found for this product"}>
-          <Users size={14} aria-hidden="true" />
-          {p.usage.week != null ? <><b>{compact(p.usage.week)}</b>{delta != null && <small className={delta >= 0 ? "is-up" : "is-down"}>{delta >= 0 ? "▲" : "▼"}{Math.abs(delta)}%</small>}</> : <b className="is-dim">–</b>}
-        </span>
-        <span className={`pr-stat is-release is-${p.releases.failed ? "error" : last?.state ?? "none"}`} title={last ? `${last.project}: ${last.message ?? "released"} (${new Date(last.at).toLocaleString()})${p.releases.failed ? ` · ${p.releases.failed} failed this week` : ""}` : "Not on Vercel"}>
-          {p.releases.failed ? <AlertTriangle size={14} aria-hidden="true" /> : <Rocket size={14} aria-hidden="true" />}
-          {last ? <b>{age(last.at)}</b> : <b className="is-dim">–</b>}
-          {p.releases.failed > 0 ? <small>{p.releases.failed} failed</small> : p.releases.week > 1 ? <small>×{p.releases.week}</small> : null}
-        </span>
-      </span>
-    </button>
+  const tour = getHostId() === "b5" && localTourUrl(p.id);
+  return <ProductSurface product={p} open={open} onToggle={onToggle} starred={starred}
+    star={<StarButton product={p} starred={starred} onStar={onStar} />}
+    emblem={<Emblem product={p} logos={logos} />}>
     {open && <div className="pr-detail">
       {p.id === "inner-quest" && <AssessmentExperiments />}
       <ProductProjects product={p} logos={logos} />
+      {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
         {p.feedback.latest.length ? <ul className="pr-issues">{p.feedback.latest.map((i) => <IssueRow key={i.url} issue={i} logos={logos} />)}</ul>
@@ -163,7 +142,7 @@ function ProductCard({ product: p, logos, open, onToggle, starred, onStar }: { p
           : <p className="pr-none">{p.usage.properties.length ? "Not read yet." : "No Analytics property found."}</p>}
       </section>
     </div>}
-  </article>;
+  </ProductSurface>;
 }
 
 /** A number you type for this week. Saves when you leave the box or press Enter; empty clears it. */
@@ -192,7 +171,7 @@ function Known({ value, label, sub, tone }: { value: string; label: string; sub?
 
 /** One starred product: its goals, then what Hangar knows (building, people) beside what you type (marketing). */
 function FocusCard({ product: p, logos, commits, focus, change: act, onStar }: {
-  product: Product; logos: Map<string, Logo>; commits: Map<string, number>; focus: FocusData; change: (action: Record<string, unknown>) => Promise<boolean>; onStar: () => void;
+  product: Product; logos: Map<string, Logo>; commits: Map<string, number>; focus: FocusData; change: (action: Record<string, unknown>) => Promise<boolean>; onStar?: () => void;
 }) {
   const [goal, setGoal] = useState(""), [goalError, setGoalError] = useState("");
   const week = isoWeek(), before = lastWeek();
@@ -250,9 +229,21 @@ function FocusCard({ product: p, logos, commits, focus, change: act, onStar }: {
   </article>;
 }
 
+function ProductIslandGrid({ products, atlas, gridClass, renderCard }: {
+  products: Product[]; atlas: PriorityAtlas | null; gridClass: string; renderCard: (product: Product) => ReactNode;
+}) {
+  const islands = useMemo(() => atlas ? productsByIsland(products, atlas) : null, [products, atlas]);
+  if (!islands) return <div className={gridClass}>{products.map(renderCard)}</div>;
+  return <div className="pr-islands">{islands.map(island => <section className="pr-island" key={island.id} aria-label={island.name}>
+    <h3>{island.name} <small>{island.products.length}</small></h3>
+    <div className={gridClass}>{island.products.map(renderCard)}</div>
+  </section>)}</div>;
+}
+
 /** The Focus filter: the products you starred, each with its goals and this week's numbers. */
-function ProductFocus({ products, logos, focus, change: act, onShowAll }: {
-  products: Product[]; logos: Map<string, Logo>; focus: FocusData; change: (action: Record<string, unknown>) => Promise<boolean>; onShowAll: () => void;
+function ProductFocus({ products, logos, atlas, focus, change: act, onShowAll, onUnfocus }: {
+  products: Product[]; logos: Map<string, Logo>; atlas: PriorityAtlas | null; focus: FocusData; change: (action: Record<string, unknown>) => Promise<boolean>;
+  onShowAll: () => void; onUnfocus?: (product: Product) => void;
 }) {
   // Commits in the last 7 days on each starred product's repositories that are on this machine.
   const ids = useMemo(() => [...new Set(products.flatMap((p) => productRepos(p).map((r) => logos.get(r)).filter((k): k is Logo => !!k?.here).map((k) => k.id)))].sort().join(","), [products, logos]);
@@ -269,29 +260,17 @@ function ProductFocus({ products, logos, focus, change: act, onShowAll }: {
   }, [ids]);
   const q = quarter(), monday = weekMonday().toLocaleDateString(undefined, { day: "numeric", month: "short" });
   if (!products.length) return <div className="pf-empty"><Star size={24} aria-hidden="true" /><b>Pick what matters now</b>
-    <p>Star up to {MAX_FOCUS} products on any card. Each one gets its own goals and this week&apos;s numbers here.</p>
+    <p>Star a product or focus its projects on the World map. Your goals and this week&apos;s numbers appear here.</p>
     <button type="button" onClick={onShowAll}>Show all products</button></div>;
   return <>
     <p className="pf-when"><b>{q.label}</b> · {q.weeksLeft} {q.weeksLeft === 1 ? "week" : "weeks"} left · week of {monday}
       <span className="pf-legend"><i className="is-known" aria-hidden="true" />read by Hangar <i className="is-typed" aria-hidden="true" />you type it</span></p>
-    <div className="pf-grid">{products.map((p) => <FocusCard key={p.id} product={p} logos={logos} commits={commits} focus={focus} change={act}
-      onStar={() => void act({ action: "star", product: p.id, on: false })} />)}</div>
+    <ProductIslandGrid products={products} atlas={atlas} gridClass="pf-grid" renderCard={p => <FocusCard key={p.id} product={p} logos={logos} commits={commits} focus={focus} change={act}
+      onStar={onUnfocus ? () => onUnfocus(p) : undefined} />} />
   </>;
 }
 
-function ConnectAnalytics({ state, onClose }: { state: ProductsResponse["sources"]["analytics"]; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  if (state.ok || state.state === "off") return null;
-  return <div className="pr-connect" role="status">
-    <Users size={18} aria-hidden="true" />
-    <span className="pr-connect-text"><b>People counts need one Google step.</b><span>{state.message}</span></span>
-    {state.command && <button type="button" className="pr-connect-copy" onClick={() => { navigator.clipboard?.writeText(state.command!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => {}); }} title={state.command}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy the command"}</button>}
-    {state.link && <a className="pr-connect-copy" href={state.link} target="_blank" rel="noreferrer">Open Google Cloud<ArrowUpRight size={13} /></a>}
-    <button type="button" className="pr-connect-close" aria-label="Hide" onClick={onClose}><X size={15} /></button>
-  </div>;
-}
-
-export default function ProductsView() {
+export default function ProductsView({ active }: { active: boolean }) {
   const [data, setData] = useState<ProductsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("attention");
@@ -302,19 +281,21 @@ export default function ProductsView() {
   }, []);
   const [inboxAll, setInboxAll] = useState(false);
   const [hideConnect, setHideConnect] = useState(false);
-  const logos = useRepoLogos();
+  const [setupAnalytics, setSetupAnalytics] = useState(false);
+  const [pickingPriorities, setPickingPriorities] = useState(false);
+  const [analyticsResult, setAnalyticsResult] = useState<"connected" | "denied" | "failed" | null>(null);
+  const { logos, atlas, atlasError, reload: reloadAtlas } = useRepoLogos(active);
+  const productAttention = atlas?.productAttention;
   const poll = useRef<number | null>(null);
   const connectRef = useRef<HTMLDivElement>(null);
-  // Focus: the products you starred, their goals and typed numbers (var/focus.json through /api/focus).
+  // Goals and manually recorded numbers are saved independently of map priorities.
   const [focus, setFocus] = useState<FocusData>(emptyFocus());
   const [focusError, setFocusError] = useState("");
-  const chosenFilter = useRef(false);
+  const [savingPriority, setSavingPriority] = useState(false);
   useEffect(() => {
     fetch("/api/focus", { cache: "no-store" }).then((r) => r.json()).then((d: FocusData & { error?: string }) => {
       if (d.error || !Array.isArray(d.starred)) { setFocusError(d.error || "Focus could not be read."); return; }
       setFocus(d);
-      // With nothing chosen before, open on Focus once something is starred.
-      if (!chosenFilter.current && d.starred.length) setFilter("focus");
     }).catch((e) => setFocusError((e as Error).message));
   }, []);
   const changeFocus = useCallback(async (action: Record<string, unknown>) => {
@@ -343,21 +324,69 @@ export default function ProductsView() {
   }, []);
 
   useEffect(() => {
-    try { const f = localStorage.getItem(FILTER_KEY) as Filter | null; if (f && FILTERS.includes(f)) { chosenFilter.current = true; setFilter(f); } } catch { /* default */ }
-    void load();
+    const query = new URLSearchParams(window.location.search);
+    try {
+      const stored = query.get("products") ?? localStorage.getItem(FILTER_KEY);
+      const legacy = stored === "instagram" || stored === "seo";
+      if (legacy) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("products", "distribution");
+        url.searchParams.set("view", stored);
+        if (stored === "instagram" && !query.has("product")) url.searchParams.set("review", "1");
+        window.history.replaceState(window.history.state, "", url);
+      }
+      const filter = (legacy ? "distribution" : stored) as Filter | null;
+      if (filter && FILTERS.includes(filter)) setFilter(filter);
+    } catch { /* default */ }
+    const result = query.get("analytics");
+    if (result === "connected" || result === "denied" || result === "failed") {
+      setAnalyticsResult(result);
+      setSetupAnalytics(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("analytics");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    if (query.get("setup") === "analytics") setSetupAnalytics(true);
+    void load(result === "connected");
     return () => { if (poll.current) window.clearTimeout(poll.current); };
   }, [load]);
 
-  const choose = (f: Filter) => { chosenFilter.current = true; setFilter(f); try { localStorage.setItem(FILTER_KEY, f); } catch { /* this visit only */ } };
+  const openAnalytics = () => {
+    setHideConnect(false);
+    setSetupAnalytics(true);
+    window.requestAnimationFrame(() => connectRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+
+  const choose = (f: Filter) => {
+    setFilter(f);
+    const url = new URL(window.location.href);
+    if (f !== filter) {
+      for (const key of ["view", "campaign", "setup", "episode", "series", "review"]) url.searchParams.delete(key);
+    }
+    if (f === "distribution" || f === "plan") url.searchParams.set("products", f);
+    else url.searchParams.delete("products");
+    window.history.replaceState(window.history.state, "", url);
+    try { localStorage.setItem(FILTER_KEY, f); } catch { /* this visit only */ }
+  };
 
   const byId = useMemo(() => new Map((data?.products ?? []).map((p) => [p.id, p])), [data]);
+  const targets = useMemo(() => productTargets(data?.products ?? [], logos, productAttention), [data, logos, productAttention]);
   const lists = useMemo(() => {
     const all = data?.products ?? [];
-    return { focus: focus.starred.map((id) => byId.get(id)).filter(Boolean) as Product[],
+    return { focus: all.filter(p => targets.get(p.id)?.inFocus),
       attention: all.filter((p) => p.attention > 0), all: all.filter((p) => !p.quiet), quiet: all.filter((p) => p.quiet) };
-  }, [data, focus.starred, byId]);
-  const shown = filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
-  const star = (p: Product) => void changeFocus({ action: "star", product: p.id, on: !focus.starred.includes(p.id) });
+  }, [data, targets]);
+  const shown = filter === "distribution" || filter === "plan" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
+  const canSetPriority = atlas !== null && !atlasError && !savingPriority;
+  async function star(p: Product, on: boolean) {
+    const target = targets.get(p.id);
+    if (!canSetPriority || !target) return;
+    setSavingPriority(true);
+    setFocusError("");
+    try { await savePriority("local", target.links.map(repo => repo.id), [target.option], on ? "focus" : null, !on); }
+    catch (error) { setFocusError((error as Error).message); }
+    finally { setSavingPriority(false); }
+  }
 
   if (!data) {
     return <div className="pr">
@@ -377,21 +406,35 @@ export default function ProductsView() {
     <header className="pr-head">
       <h2>Products</h2>
       <span className="pr-head-side">
+        {getHostId() === "b5" && <a className="pr-priorities" href="http://127.0.0.1:3370/" target="_blank" rel="noreferrer" title="Local interactive walkthroughs"><Play size={15} aria-hidden="true" />Tour library</a>}
+        <button type="button" className="pr-priorities" onClick={() => setPickingPriorities(true)}><Star size={15} aria-hidden="true" />Pick priorities</button>
         <small title={new Date(data.generatedAt).toLocaleString()}>{data.refreshing ? "Updating…" : `Updated ${age(data.generatedAt)} ago`}</small>
-        <button type="button" className="pr-icon" onClick={() => void load(true)} disabled={data.refreshing} aria-label="Read again" title="Read GitHub, Vercel and Google Analytics again"><RefreshCw size={16} className={data.refreshing ? "is-spinning" : ""} /></button>
+        <button type="button" className="pr-icon" onClick={() => { reloadAtlas.current(); void load(true); }} disabled={data.refreshing} aria-label="Read again" title="Refresh product data and World islands"><RefreshCw size={16} className={data.refreshing ? "is-spinning" : ""} /></button>
       </span>
     </header>
 
+    <div className="pr-filters" role="group" aria-label="Which products">
+      {([["plan", "Portfolio plan", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
+        <button key={id} type="button" aria-pressed={filter === id} className={id === "focus" ? "is-focus" : undefined} onClick={() => choose(id)}>{id === "focus" && <Star size={13} aria-hidden="true" />}{label}{n != null && <small>{n}</small>}</button>)}
+    </div>
+    {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
+    {atlasError && ["all", "quiet", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
+
+    {(!hideConnect && (filter !== "distribution" && filter !== "plan" || setupAnalytics)) && <div ref={connectRef}>
+      <ConnectAnalytics state={a} open={setupAnalytics} result={analyticsResult} distribution={filter === "distribution"}
+        onOpen={openAnalytics} onClose={() => { setHideConnect(true); setSetupAnalytics(false); }}
+        onRefresh={() => void load(true)} />
+    </div>}
+    {filter !== "distribution" && filter !== "plan" && <>
     <div className="pr-tiles">
       <Tile tone="new" icon={<MessageSquare size={18} />} value={`${t.feedbackWeek}`} label="new feedback this week" sub={`${t.feedbackOpen} open in all`} />
       <Tile tone="people" icon={<Users size={18} />} value={t.usersWeek != null ? compact(t.usersWeek) : "–"} label="people this week"
         sub={t.usersWeek != null ? (delta != null ? <span className={delta >= 0 ? "is-up" : "is-down"}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}% on last week</span> : null) : "Connect Google Analytics"}
-        onClick={t.usersWeek == null ? () => { setHideConnect(false); connectRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); } : undefined} />
+        onClick={t.usersWeek == null ? openAnalytics : undefined} />
       <Tile tone="release" icon={<Rocket size={18} />} value={`${t.releasesWeek}`} label="releases this week" />
       <Tile tone={t.failedWeek ? "fail" : "ok"} icon={t.failedWeek ? <AlertTriangle size={18} /> : <Check size={18} />} value={`${t.failedWeek}`} label={t.failedWeek === 1 ? "failed build" : "failed builds"} />
     </div>
 
-    <div ref={connectRef}>{!hideConnect && <ConnectAnalytics state={a} onClose={() => setHideConnect(true)} />}</div>
     {broken.map((k) => <p key={k} className="pr-error"><AlertTriangle size={16} />{k === "vercel" ? "Vercel" : "GitHub"} did not answer: {data.sources[k].message}</p>)}
 
     {data.inbox.length > 0 && <section className="pr-inbox" aria-label="Feedback this week">
@@ -400,16 +443,14 @@ export default function ProductsView() {
       {data.inbox.length > INBOX_SHOWN && <button type="button" className="pr-more" onClick={() => setInboxAll(!inboxAll)}>{inboxAll ? "Show fewer" : `Show all ${data.inbox.length}`}</button>}
     </section>}
 
-    <div className="pr-filters" role="group" aria-label="Which products">
-      {([["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length]] as const).map(([id, label, n]) =>
-        <button key={id} type="button" aria-pressed={filter === id} className={id === "focus" ? "is-focus" : undefined} onClick={() => choose(id)}>{id === "focus" && <Star size={13} aria-hidden="true" />}{label}<small>{n}</small></button>)}
-    </div>
-    {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
-
-    {filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} focus={focus} change={changeFocus} onShowAll={() => choose("all")} />
-      : <div className="pr-grid">
-        {shown.map((p) => <ProductCard key={p.id} product={p} logos={logos} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} starred={focus.starred.includes(p.id)} onStar={() => star(p)} />)}
-      </div>}
-    {!data.configured && <p className="pr-note">Every Vercel project and every repository with a feedback label is shown on its own. To group a product's sites and repositories, copy config/products.example.json to config/products.local.json.</p>}
+    </>}
+    {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data.products} onClose={() => setPickingPriorities(false)} />}
+    {filter === "plan" ? <PortfolioPlan data={data} atlas={atlas} atlasError={atlasError} onPriorities={() => setPickingPriorities(true)} />
+      : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
+      : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
+          const starred = targets.get(p.id)?.allFocused ?? false;
+          return <ProductCard key={p.id} product={p} logos={logos} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
+            starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
+        }} />}
   </div>;
 }

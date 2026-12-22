@@ -4,8 +4,7 @@
 //   GitHub  feedback issues (label `feedback`) in each repository, through the signed-in `gh`;
 //   Vercel  projects, their domains and repositories, production releases and failed builds, through the signed-in
 //           `vercel` CLI (`vercel api`);
-//   Google  Analytics active users per GA4 property, through gcloud's Application Default Credentials, once they
-//           carry the analytics.readonly scope (the board shows the one command when they don't).
+//   Google  Analytics active users per GA4 property, through a local read-only OAuth connection or compatible ADC.
 //
 // It only reads. The product list itself (which projects and repositories make one product) is in
 // config/products.local.json, ignored by git because it names every app on the account; see
@@ -17,20 +16,19 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DATA_DIR } from "@/lib/db";
+import { ANALYTICS_SCOPE, analyticsAccessToken } from "@/lib/products-analytics-auth";
 import {
   buildProducts, type AnalyticsProperty, type ConfigProduct, type ProductsConfig, type RepoFeedback, type VercelDeployment, type VercelProject,
 } from "@/lib/products-build";
 import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ProductsResponse, type ReleaseState, type SourceState } from "@/lib/products-shared";
-
+import groups from "../../config/product-groups.json";
 import editions from "../../config/product-editions.json";
 
 const CONFIG_FILE = process.env.HANGAR_PRODUCTS_CONFIG || path.join(process.cwd(), "config", "products.local.json");
 const CACHE_FILE = path.join(DATA_DIR, "products.json");
 const FRESH_MS = 60 * 60_000;
-const ANALYTICS_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
-// The scope list is quoted: unquoted, PowerShell reads the commas as a list and hands gcloud the scopes joined by
-// spaces, which gcloud rejects ("cloud-platform scope is required but not requested"). Quoted works in cmd and sh too.
-const SIGN_IN = `gcloud auth application-default login --scopes="openid,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/cloud-platform,${ANALYTICS_SCOPE}"`;
+export const SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+export const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 
 type Json = Record<string, unknown>;
 const isString = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -68,6 +66,7 @@ export function productsConfig(): ProductsConfig & { configured: boolean } {
     hide: asArray(raw.hide).filter(isString),
     products,
     editions,
+    groups,
     configured,
   };
 }
@@ -252,24 +251,27 @@ function adcFile() {
 }
 
 /** An access token from gcloud's Application Default Credentials, the way Google's own client libraries get one. */
-export async function googleToken(): Promise<{ token: string; project: string | null }> {
+export async function googleToken(scope = ANALYTICS_SCOPE): Promise<{ token: string; project: string | null }> {
+  const service = scope === SEARCH_CONSOLE_SCOPE ? "Search Console" : scope === CLOUD_PLATFORM_SCOPE ? "Google Cloud" : "Google Analytics";
+  if (scope === ANALYTICS_SCOPE) {
+    const token = await analyticsAccessToken();
+    if (token) return { token, project: null };
+  }
   let adc: Json;
   try {
-    // Prefer an existing read-only Analytics desktop connection on machines
-    // that have one. Nothing in the client bundle or repo contains credentials.
-    const folder = path.join(DATA_DIR, "google-analytics");
-    const read = async (name: string): Promise<Json | null> =>
-      fsp.readFile(path.join(folder, name), "utf8").then(text => JSON.parse(text)).catch(() => null);
-    const [client, grant] = await Promise.all([read("client.json"), read("token.json")]);
-    adc = client && grant && isString(client.client_id) && client.client_id === grant.clientId
-      && isString(client.client_secret) && isString(grant.refreshToken)
-      ? { type: "authorized_user", client_id: client.client_id, client_secret: client.client_secret, refresh_token: grant.refreshToken }
-      : JSON.parse(await fsp.readFile(adcFile(), "utf8"));
+    const searchCredentials = scope === SEARCH_CONSOLE_SCOPE
+      ? await fsp.readFile(path.join(DATA_DIR, "search-console", "application_default_credentials.json"), "utf8")
+          .catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          })
+      : null;
+    adc = JSON.parse(searchCredentials ?? await fsp.readFile(adcFile(), "utf8"));
   } catch {
-    throw new NeedsOwner({ ok: false, state: "signin", message: "Sign in to Google once so Hangar can read Google Analytics.", command: SIGN_IN });
+    throw new NeedsOwner({ ok: false, state: "signin", message: `Sign in to Google so Hangar can read ${service}.` });
   }
   if (adc.type !== "authorized_user") {
-    throw new NeedsOwner({ ok: false, state: "error", message: `Hangar reads Google Analytics with a gcloud user sign-in; the credentials file holds a ${adc.type}.`, command: SIGN_IN });
+    throw new NeedsOwner({ ok: false, state: "error", message: `Hangar reads ${service} with a gcloud user sign-in; the credentials file holds a ${adc.type}.` });
   }
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -279,10 +281,12 @@ export async function googleToken(): Promise<{ token: string; project: string | 
   });
   const j = (await res.json().catch(() => ({}))) as Json;
   if (!res.ok || !isString(j.access_token)) {
-    throw new NeedsOwner({ ok: false, state: "signin", message: "The Google sign-in has expired. Sign in again.", command: SIGN_IN });
+    throw new NeedsOwner({ ok: false, state: "signin", message: "The Google sign-in has expired. Sign in again." });
   }
-  if (!`${j.scope ?? ""}`.split(" ").includes(ANALYTICS_SCOPE)) {
-    throw new NeedsOwner({ ok: false, state: "signin", message: "The Google sign-in on this machine cannot read Analytics yet. Sign in once more with Analytics allowed.", command: SIGN_IN });
+  const allowed = `${j.scope ?? ""}`.split(" ");
+  const fullSearch = scope === SEARCH_CONSOLE_SCOPE && allowed.includes("https://www.googleapis.com/auth/webmasters");
+  if (!allowed.includes(scope) && !fullSearch) {
+    throw new NeedsOwner({ ok: false, state: "signin", message: `The Google sign-in on this machine cannot read ${service} yet.` });
   }
   return { token: j.access_token, project: isString(adc.quota_project_id) ? adc.quota_project_id : null };
 }
@@ -304,12 +308,12 @@ async function google(url: string, auth: { token: string; project: string | null
     const service = isString(meta.service) ? meta.service : new URL(url).host;
     throw new NeedsOwner({
       ok: false, state: "enable",
-      message: `Turn on the ${service === "analyticsadmin.googleapis.com" ? "Google Analytics Admin API" : "Google Analytics Data API"} in Google Cloud project ${auth.project ?? "(none)"}, the one gcloud bills reads to.`,
+      message: `Enable the ${service === "analyticsadmin.googleapis.com" ? "Google Analytics Admin API" : "Google Analytics Data API"} in the Google Cloud project used for this connection.`,
       link: isString(meta.activationUrl) ? meta.activationUrl : `https://console.cloud.google.com/apis/library/${service}${auth.project ? `?project=${auth.project}` : ""}`,
     });
   }
   if (reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT") {
-    throw new NeedsOwner({ ok: false, state: "signin", message: "The Google sign-in on this machine cannot read Analytics yet.", command: SIGN_IN });
+    throw new NeedsOwner({ ok: false, state: "signin", message: "The Google sign-in on this machine cannot read Analytics yet." });
   }
   throw new Error(`${error.message ?? res.statusText}`.slice(0, 200));
 }
@@ -325,6 +329,11 @@ async function analyticsProperties(): Promise<AnalyticsProperty[]> {
     if (!pageToken) break;
   }
   const props = summaries.flatMap((a) => asArray(a.propertySummaries) as Json[]).map((p) => ({ id: `${p.property}`.replace(/^properties\//, ""), name: `${p.displayName ?? p.property}` }));
+  if (!props.length) throw new NeedsOwner({
+    ok: false, state: "error",
+    message: "Google signed in, but this account has no readable GA4 properties. Sign in with a Google account that can view your properties.",
+    link: "https://analytics.google.com/",
+  });
   const out: AnalyticsProperty[] = [];
   const one = async (p: { id: string; name: string }) => {
     const streams = await google(`https://analyticsadmin.googleapis.com/v1beta/properties/${p.id}/dataStreams?pageSize=50`, auth).catch((e) => { if (e instanceof NeedsOwner) throw e; return {} as Json; });

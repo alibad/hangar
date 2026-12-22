@@ -1,0 +1,5 @@
+{"title":"Practice and review a hold|تدرّب وراجع المحاولة","roles":[["Athlete|رياضي","Practice and log|التدريب والسجل"],["Coach|مدرب","Review progress|مراجعة التقدّم"]],"scenes":[
+{"label":"Track a hold|توقيت الوقوف","say":"Track opens the timer. Take over here when you want to time a hold.|هنا تجد المؤقّت. تولّ التحكم عندما تريد قياس مدّة الوقوف على اليدين."},
+{"label":"Daily log|السجل اليومي","say":"The log groups attempts by day so you can revisit a practice session.|يجمع السجل المحاولات حسب اليوم لتتمكن من مراجعة جلسة التدريب."},
+{"label":"Review progress|مراجعة التقدّم","say":"Open Stats to compare recorded holds and see how practice changes over time.|افتح الإحصاءات لمقارنة المحاولات المسجّلة ومتابعة تغيّر الأداء مع الوقت."},
+{"label":"Your profile|ملفك الشخصي","say":"Open the profile to review the choices available for the next training session.|افتح الملف الشخصي لمراجعة الخيارات المتاحة لجلسة التدريب التالية."}]}

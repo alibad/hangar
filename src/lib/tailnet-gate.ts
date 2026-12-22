@@ -11,10 +11,10 @@ import { connect } from "node:net";
  *
  * Everything it depends on is handed in, so the same code runs under test with a made-up caller.
  */
-export type GateCaller = { name: string };
+export type GateCaller = { name: string; phone?: boolean };
 export type GateDeps = {
   /** Who owns this address. Null when it is not one of the owner's own computers. */
-  caller(ip: string): Promise<GateCaller | null>;
+  caller(ip: string, fresh?: boolean): Promise<GateCaller | null>;
   /** Pass on, pair, or refuse (null). */
   decide(method: string, pathname: string): "forward" | "pair" | null;
   /** Another of the owner's computers asks to be added here, so both see each other. */
@@ -47,14 +47,37 @@ function read(req: IncomingMessage): Promise<Buffer | null> {
   });
 }
 
+export function mobilePath(method: string, path: string) {
+  if (method === "POST") return path === "/api/mobile/handoff";
+  return method === "GET" && (["/mobile", "/mobile.webmanifest", "/api/mobile", "/api/mobile/portfolio"].includes(path)
+    || /^\/icons\/icon-(32|64|192|512)\.png$/.test(path)
+    || /^\/_next\/static\/(chunks|css|media)\/[a-zA-Z0-9_./-]+\.(js|css|woff2)$/.test(path) && !path.includes(".."));
+}
+
 async function handle(deps: GateDeps, req: IncomingMessage, res: ServerResponse) {
   const method = req.method || "GET";
   let url: URL;
   try { url = new URL(req.url || "/", "http://gate"); } catch { return send(res, 400, { error: "Bad request" }); }
   const from = remote(req);
-  const caller = await deps.caller(from).catch(() => null);
+  const mobile = mobilePath(method, url.pathname);
+  const caller = await deps.caller(from, mobile && method === "POST").catch(() => null);
   if (!caller) return send(res, 403, { error: "This Hangar answers only its owner's own computers on Tailscale." });
-  const verdict = deps.decide(method, url.pathname);
+  if (caller.phone && !mobile) return send(res, 403, { error: "Use /mobile on this device." });
+  if (mobile) {
+    const host = req.socket.localAddress + ":" + req.socket.localPort;
+    const origin = req.headers.origin;
+    const opening = method === "GET" && url.pathname === "/mobile" && req.headers["sec-fetch-mode"] === "navigate";
+    if (req.headers.host !== host || url.search || req.url !== url.pathname ||
+        (origin && origin !== "http://" + host) || (!opening && req.headers["sec-fetch-site"] === "cross-site") ||
+        (method === "POST" && (!origin || req.headers["x-hangar"] !== "1" ||
+          req.headers["content-type"] !== "application/json"))) {
+      return send(res, 403, { error: "Open the private mobile address directly." });
+    }
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  }
+  const verdict = mobile ? "forward" : deps.decide(method, url.pathname);
   if (!verdict) return send(res, 404, { error: "Unknown operation" });
   const body = method === "POST" ? await read(req) : Buffer.alloc(0);
   if (!body) return send(res, 413, { error: "Request is too large" });
@@ -72,6 +95,7 @@ async function handle(deps: GateDeps, req: IncomingMessage, res: ServerResponse)
     }, up => {
       const headers: Record<string, string> = {};
       for (const name of PASS) { const value = up.headers[name]; if (typeof value === "string") headers[name] = value; }
+      if (mobile && !url.pathname.startsWith("/_next/static/")) headers["cache-control"] = "private, no-store";
       res.writeHead(up.statusCode || 502, headers);
       up.pipe(res);
       up.on("end", resolve);

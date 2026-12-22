@@ -1,0 +1,491 @@
+import { join } from "node:path";
+import { statfs } from "node:fs/promises";
+import { DATA_DIR } from "@/lib/db";
+import { atlasBase } from "@/lib/fleet";
+import { islandStore } from "@/lib/island-store";
+import { productsReport } from "@/lib/products";
+import {
+  priorityProjectsFor,
+  productPriorityOptions,
+  productPriority,
+  distributionPlans,
+  type PriorityAtlas,
+} from "@/lib/project-priorities";
+import catalog from "../../../config/instagram-brands.json";
+import rollout from "../../../config/instagram-rollout.json";
+import series from "../../../config/instagram-challenges.json";
+import pilots from "../../../config/instagram-pilot.json";
+import starters from "../../../config/product-plan-starters.json";
+import {
+  openStudio,
+  signupQueue,
+  changeSignup,
+  check,
+  field,
+  slot,
+  dateInDubai,
+  reset,
+  recordReel,
+  approve,
+  canSend,
+  StudioError,
+  type Brand,
+  type Studio,
+  type Story,
+  type Account,
+} from "./store";
+import { inspectDestination, type LinkReport } from "./destinations";
+import { reviewProducts, reviewAction } from "./dispatch";
+import { libraryId, metaObservation } from "./portfolio";
+import { week } from "./plan";
+import { postiz } from "./postiz";
+import { produce, ideas, ingest, readClip } from "./media";
+
+export const root = join(DATA_DIR, "instagram");
+type Db = ReturnType<typeof openStudio>;
+const brands: Record<string, string[]> = {
+  ...catalog,
+  ...Object.fromEntries(Object.entries(rollout).map(([id, entry]) => [id, entry.brief])),
+};
+const rolloutIds = new Map(Object.entries(rollout).map(([id, entry]) => [entry.product, id]));
+const challenges: Record<string, string[]> = series;
+const plans: Record<string, { audience?: string; measure: string }> = starters;
+const now = () => new Date().toISOString();
+
+async function focused() {
+  const [data, raw] = await Promise.all([
+    productsReport(),
+    fetch((await atlasBase()) + "/api/atlas", {
+      signal: AbortSignal.timeout(18000),
+      cache: "no-store",
+      redirect: "error",
+    }),
+  ]);
+  check(raw.ok, "Cannot verify Focus. No posts were submitted.", 503);
+  const atlas = (await islandStore.apply(await raw.json())) as unknown as PriorityAtlas;
+  const visible = atlas.repos.filter((x) => !x.hidden),
+    known = new Set<string>();
+  const apps = productPriorityOptions(data.products).flatMap((a) => {
+    const repos = priorityProjectsFor(a.repos, visible);
+    repos.forEach((x) => known.add(x.id));
+    const rolloutId = a.productIds.map((id) => rolloutIds.get(id)).find((id) => id !== undefined);
+    const focused = productPriority(repos, atlas.productAttention?.[a.id] ?? null) === "focus";
+    return rolloutId || focused ? [{ ...a, id: rolloutId ?? libraryId(a.id), focused }] : [];
+  });
+  return {
+    apps: [...new Map(apps.sort((a,b) => Number(a.focused) - Number(b.focused)).map((app) => [app.id, app])).values()],
+    ungrouped: visible.filter((x) => x.attention === "focus" && !known.has(x.id)).map((x) => x.name),
+  };
+}
+function initial(id: string, label: string): Brand {
+  const [name, bio, link] = brands[id] ?? [label, "", id.startsWith("product:") ? "" : "https://" + id];
+  const pilot = pilots.find((p) => p.name === name),
+    source = plans[id] ?? plans[link.split("/")[2]];
+  return {
+    id,
+    name,
+    bio,
+    link,
+    handle: name
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, "")
+      .slice(0, 30),
+    audience: pilot?.for || distributionPlans[id]?.audience || source?.audience || "People exploring " + name,
+    goal:
+      pilot?.goal ||
+      distributionPlans[id]?.activation ||
+      source?.measure ||
+      "A visitor tries the main feature and shares what happened.",
+    revision: 0,
+  };
+}
+export async function state(db: Db): Promise<Studio> {
+  const { apps: focusedApps, ungrouped } = await focused();
+  // Explicit enrollment persists independently of World focus, grouping and catalog refreshes.
+  const review = reviewProducts(db)?.map(row => {
+    const note = metaObservation(row.host, row.handle);
+    return note && row.delivery === "unverified" && row.hold?.includes("This personal profile needs professional setup")
+      ? { ...row, hold: "20 Dec 2026 · " + note } : row;
+  });
+  const apps = [
+    ...focusedApps,
+    ...(review ?? [])
+      .filter((row) => !focusedApps.some((a) => a.id === row.host))
+      .map((row) => ({ id: row.host, label: brands[row.host]?.[0] ?? row.host, focused: false, image: null })),
+  ];
+  const profiles = db.brands(),
+    active = new Set(apps.map((a) => a.id));
+  const stories = db.all().sort((a, b) => a.when.localeCompare(b.when));
+  const catalogBrands = apps
+    .map((a) => ({ ...(profiles.find((x) => x.id === a.id) ?? initial(a.id, a.label)), image: a.image, focused: a.focused }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    review,
+    setup: signupQueue(review ?? [], catalogBrands, db.get("signup-ledger")),
+    brands: catalogBrands,
+    stories: stories.filter((p) => active.has(p.host)),
+    inactive: stories.filter(
+      (p) => !active.has(p.host) && ["Scheduled", "Sending", "Check Postiz", "Failed"].includes(p.state),
+    ),
+    destinations: Object.fromEntries(
+      apps.flatMap(({ id }) => {
+        const report = db.get<LinkReport>("destination:" + id);
+        return report && report.link === (profiles.find((x) => x.id === id)?.link ?? brands[id]?.[2])
+          ? [[id, report]]
+          : [];
+      }),
+    ),
+    accounts: db.get<Account[]>("accounts") ?? [],
+    verified: db.get("verified"),
+    configured: !!db.get("token"),
+    ungrouped,
+    maintenance: db.get("maintenance"),
+    maintenanceErrors: db.get("maintenanceErrors"),
+  };
+}
+function selected(db: Db, id: string, rev: number, host: string) {
+  const p = db.card(id, rev);
+  check(p.host === host, "Wrong app.");
+  return p;
+}
+function disconnect(db: Db) {
+  db.set("token", null);
+  db.set("verified", null);
+  db.set("accounts", []);
+  for (const b of db.brands()) if (b.account) db.profile({ ...b, account: undefined });
+}
+async function verify(db: Db, token: string, replace: boolean) {
+  check(/^[\x21-\x7e]{12,2048}$/.test(token), "Enter a valid Postiz key.");
+  const accounts = await postiz(token)
+    .accounts()
+    .catch(() => {
+      if (!replace && db.get("token") === token)
+        db.tx(() => {
+          db.set("verified", null);
+          db.set("accounts", []);
+        });
+      throw new StudioError("Couldn’t verify Postiz. Check the API key, account access and connection.", 502);
+    });
+  db.tx(() => {
+    if (replace && token !== db.get("token")) disconnect(db);
+    else check(token === db.get("token"), "Connection changed. Refresh.");
+    db.set("token", token);
+    db.set("accounts", accounts);
+    db.set("verified", now());
+  });
+  return accounts;
+}
+function ensureDisk() {
+  return statfs(root).then((s) =>
+    check(s.bavail * s.bsize > 1.5e9, "Less than 1.5 GB free. Local production is paused."),
+  );
+}
+async function checkDestination(db: Db, b: Brand) {
+  // Only fixed, reviewed product URLs can trigger server-side network requests.
+  if (brands[b.id]?.[2] !== b.link) return;
+  const report = await inspectDestination(b.link);
+  db.set("destination:" + b.id, report);
+  return report;
+}
+async function schedule(db: Db, b: Brand, items: { id: string; revision: number }[], token: string) {
+  const report = await checkDestination(db, b);
+  check(!report?.issue, report?.issue ?? "Check the product link.");
+  const provider = postiz(token),
+    accounts = await verify(db, token, false);
+  const ids = new Set(items.map((i) => i.id));
+  check(
+    items.length > 0 && items.length <= 7 && ids.size === items.length,
+    "Choose up to seven distinct approved posts.",
+  );
+  for (const i of items) canSend(selected(db, i.id, i.revision, b.id), b, accounts);
+  for (const i of items) {
+    const live = (await state(db)).brands.find((x) => x.id === b.id);
+    check(
+      live && live.revision === b.revision,
+      "App no longer in Focus or profile changed. Check earlier receipts.",
+      409,
+    );
+    const p = db.tx(() => {
+      check(db.get("token") === token, "Connection changed.");
+      const current = selected(db, i.id, i.revision, b.id);
+      const a = canSend(current, live, accounts);
+      check(
+        !db
+          .all()
+          .some(
+            (x) =>
+              x.id !== i.id &&
+              x.approved?.account.id === a.id &&
+              ["Sending", "Scheduled", "Published", "Check Postiz"].includes(x.state) &&
+              (x.media?.hash === current.media?.hash ||
+                dateInDubai(Date.parse(x.when)) === dateInDubai(Date.parse(current.when))),
+          ),
+        "That video or account day is already in use.",
+      );
+      return db.save({ ...current, state: "Sending" }, "submission started");
+    });
+    let submitting = false;
+    try {
+      const media = await provider.upload(await readClip(root, p.media!.hash));
+      const latest = (await state(db)).brands.find((x) => x.id === b.id);
+      check(
+        latest &&
+          latest.revision === live.revision &&
+          db.get("token") === token &&
+          Date.parse(p.when) > Date.now() + 30000,
+        "Review changed during upload.",
+      );
+      submitting = true;
+      const remote = await provider.schedule(p, p.approved!.account, media);
+      db.save({ ...p, state: "Scheduled", remote }, "Postiz receipt");
+    } catch {
+      db.save(
+        {
+          ...p,
+          state: submitting ? "Check Postiz" : "Draft",
+          approved: submitting ? p.approved : undefined,
+          note: submitting
+            ? "Confirmation missing. Read status or check Postiz. Automatic retries are blocked."
+            : "Upload or preflight failed. Check connection, file and time before approving again.",
+        },
+        "handoff interrupted",
+      );
+      throw new StudioError("Batch stopped. Check each receipt before continuing.", 502);
+    }
+  }
+}
+export async function action(db: Db, body: Record<string, unknown>, file?: Uint8Array) {
+  const op = field(body.action, 32),
+    token = db.get<string>("token");
+  if (db.get("review"))
+    check(
+      !["connect", "verify", "schedule", "approve", "sync"].includes(op),
+      "Use Review for Instagram delivery.",
+    );
+  if (op === "disconnect") return db.tx(() => disconnect(db));
+  if (op === "connect" || op === "verify") {
+    await verify(db, field(op === "connect" ? body.token : token, 2048), op === "connect");
+    return;
+  }
+  if (op === "sync") {
+    check(token, "Connect Postiz first.");
+    const p = db.card(field(body.id, 64), Number(body.revision));
+    check(
+      ["Sending", "Scheduled", "Published", "Check Postiz", "Failed"].includes(p.state) && p.approved,
+      "No receipt to check.",
+    );
+    const updated = await postiz(token)
+      .status(p)
+      .catch(() => {
+        throw new StudioError("Postiz status unavailable. No delivery change was assumed.", 502);
+      });
+    db.save(updated, "receipt checked");
+    return;
+  }
+  const current = await state(db);
+  if (op.startsWith("setup-")) {
+    return changeSignup(db, current.review ?? [], current.brands, body);
+  }
+  if (op === "links") {
+    const queue = current.brands.filter(
+      (b) =>
+        !b.paused &&
+        (!current.review || current.review.some((x) => x.host === b.id)) &&
+        (!body.host || body.host === b.id),
+    );
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        while (queue.length) await checkDestination(db, queue.shift()!);
+      }),
+    );
+    return;
+  }
+  if (op === "prepare") {
+    db.tx(() => {
+      for (const b of current.brands) {
+        if (
+          (current.review && !current.review.some((x) => x.host === b.id)) ||
+          b.paused ||
+          db.all().some((p) => p.host === b.id)
+        )
+          continue;
+        const row = brands[b.id] ?? [];
+        week(b, row, challenges[b.id] ?? [], pilots).forEach((x, i) => db.seed(b.id, slot(i + 1), x));
+      }
+    });
+    return;
+  }
+  if (op === "heartbeat") {
+    db.set("maintenance", now());
+    db.set("maintenanceErrors", Number(body.errors) || 0);
+    return;
+  }
+  const b = current.brands.find((x) => x.id === body.host);
+  check(b, "This app isn’t in Focus. Refresh the portfolio.", 409);
+  check(b.revision === body.profileRevision, "Profile changed. Refresh before continuing.", 409);
+  if (op === "profile") {
+    const handle = field(body.handle, 30).replace(/^@/, ""),
+      link = field(body.link, 500);
+    check(
+      /^[\w.]{1,30}$/.test(handle) && /^https:\/\/[a-z0-9.-]+(\/[^\s]*)?$/i.test(link),
+      "Use an Instagram handle and an HTTPS product URL.",
+    );
+    const account = current.accounts.find((a) => a.id === body.account);
+    check(!body.account || account, "Recheck Postiz before mapping.");
+    db.tx(() => {
+      check(
+        !account || !db.brands().some((x) => x.id !== b.id && x.account?.id === account.id),
+        "That account belongs to a different app.",
+      );
+      db.profile({
+        ...b,
+        image: undefined,
+        focused: undefined,
+        handle,
+        link,
+        bio: field(body.bio, 150),
+        audience: field(body.audience, 320),
+        goal: field(body.goal, 320),
+        paused: body.paused === true,
+        account,
+      });
+    });
+    return;
+  }
+  check(!b.paused, "Resume this brand before making changes.");
+  if (op === "schedule") {
+    check(
+      token && body.confirm === "schedule-approved" && Array.isArray(body.items),
+      "Confirm the exact approved posts and connection.",
+    );
+    await schedule(db, b, body.items, token);
+    return;
+  }
+  function time(value: unknown, id?: string) {
+    const ms = Date.parse(field(value, 40));
+    check(Number.isFinite(ms) && ms > Date.now() + 120000, "Choose a future time at least two minutes away.");
+    check(
+      !db
+        .all()
+        .some(
+          (x) =>
+            x.host === b!.id &&
+            x.id !== id &&
+            x.state !== "Skipped" &&
+            dateInDubai(Date.parse(x.when)) === dateInDubai(ms),
+        ),
+      "This app already has a post on that Dubai date.",
+    );
+    return new Date(ms).toISOString();
+  }
+  if (op === "write" || op === "new") {
+    const previous = current.stories.filter((x) => x.host === b.id).map((x) => x.hook);
+    check(b.bio, "Save a brand brief first.");
+    const row =
+      op === "write"
+        ? await ideas(b, previous, 1).catch(() => {
+            throw new StudioError(
+              "Local writer unavailable or returned an invalid idea. Retry or add a draft manually.",
+              503,
+            );
+          })
+        : null;
+    const hook = field(row?.[0]?.[0] ?? body.hook, 110),
+      caption = field(row ? row[0][1] + " Try it with " + b.name + "." : body.caption, 2200);
+    db.tx(() => {
+      check(
+        !db.all().some((x) => x.host === b.id && x.hook.toLowerCase() === hook.toLowerCase()),
+        "This opening already exists. Try a new one.",
+      );
+      db.seed(b.id, time(body.when), [
+        hook,
+        row ? (previous.length % 3 === 1 ? "3D concept" : "Local AI idea") : "Custom Reel",
+        row ? row[0][1] : field(body.shot, 1000),
+        caption,
+      ]);
+    });
+    return;
+  }
+  const p = selected(db, field(body.id, 64), Number(body.revision), b.id);
+  if (op.startsWith("review-")) return reviewAction(db, root, b, p, body, () => checkDestination(db, b));
+  if (op === "record-reel") {
+    const recorded = recordReel(p, body.url);
+    db.tx(() => {
+      check(
+        !db.all().some((x) => x.id !== p.id && x.url === recorded.url),
+        "That Reel is already recorded.",
+        409,
+      );
+      db.save(recorded, op);
+    });
+    return;
+  }
+  if (op === "result") {
+    check(p.state === "Published" || p.state === "Recorded", "Add a Reel link before recording outcomes.");
+    db.save({ ...p, result: field(body.result, 1000) }, op);
+    return;
+  }
+  const draft = reset(p);
+  switch (op) {
+    case "edit": {
+      const hook = field(body.hook, 110),
+        caption = field(body.caption, 2200),
+        shot = field(body.shot, 1000);
+      const changed = hook !== p.hook || caption !== p.caption || shot !== p.shot;
+      db.tx(() =>
+        db.save(
+          {
+            ...draft,
+            hook,
+            caption,
+            shot,
+            when: time(body.when, p.id),
+            media: changed ? undefined : p.media,
+          },
+          op,
+        ),
+      );
+      return;
+    }
+    case "approve": {
+      const report = current.destinations[b.id];
+      check(!report?.issue, report?.issue ?? "Check the product link.");
+      check(
+        current.verified &&
+          current.accounts.some((x) => x.id === b.account?.id && x.profile === b.account.profile),
+        "Verify the mapped Instagram account.",
+      );
+      db.save(approve(p, b), op);
+      return;
+    }
+    case "skip":
+    case "revise":
+    case "restore":
+      db.save({ ...draft, state: op === "skip" ? "Skipped" : op === "revise" ? "Revise" : "Draft" }, op);
+      return;
+    case "upload":
+    case "mesh":
+    case "render":
+    case "narrate": {
+      await ensureDisk();
+      check(op !== "upload" || file, "Choose a vertical MP4.");
+      const media = await (
+        op === "upload"
+          ? ingest(root, file!, "Imported video", p.hook)
+          : produce(root, b, p, op === "narrate", op === "mesh" || p.format === "3D concept")
+      ).catch(() => {
+        throw new StudioError(
+          op === "upload"
+            ? "Choose a landscape or 9:16 H.264 MP4, 3–180 seconds, 24–60 fps, AAC or silent."
+            : op === "narrate"
+              ? "Saved-voice render failed. Check Narrate and shorten the script. No other voice was used."
+              : "Render failed. Check FFmpeg and shorten the script.",
+        );
+      });
+      db.save({ ...draft, media }, op);
+      return;
+    }
+    default:
+      throw new StudioError("Unknown Instagram action.");
+  }
+}

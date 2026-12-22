@@ -7,6 +7,7 @@ only ever resolved from a repo id and site index through this machine's overlay,
 import json
 import mimetypes
 import os
+import subprocess
 import time
 import sys
 import threading
@@ -128,6 +129,9 @@ def make_handler(state, port):
                     return self._send(200, activity.activity(doc, scanner.overlay(), (query.get("repo") or [""])[0], days, until))
                 except ValueError as error:
                     return self._send(400, {"error": str(error)})
+            if path == "/api/mobile":
+                from . import mobile
+                return self._send(200, mobile.snapshot(state.doc or state.load(), scanner.overlay()))
             if path == "/api/work":
                 from . import desktop_sessions, work
                 data = work.snapshot()
@@ -135,6 +139,16 @@ def make_handler(state, port):
                     if job.get("session"):
                         job["opensIn"] = desktop_sessions.opens_in(job["provider"], job["session"])
                 return self._send(200, data)
+            if path == "/api/autopilot":
+                from . import autopilot, autopilot_projects
+                try:
+                    doc, overlay = state.doc or state.load(), scanner.overlay()
+                    project = (parse_qs(url.query).get("project") or [None])[0]
+                    if project is not None:
+                        return self._send(200, autopilot_projects.file_options(doc, overlay, project))
+                    return self._send(200, autopilot.snapshot(doc, overlay))
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    return self._send(400, {"error": str(error)})
             if path == "/api/agents":
                 from . import agents
                 return self._send(200, agents.status())
@@ -294,15 +308,39 @@ def make_handler(state, port):
             if path == "/api/work":
                 from . import work
                 try:
+                    if body.get("action") in ("preview-handoff", "start-handoff"):
+                        from . import handoff
+                        result = handoff.request(state.doc or state.load(), scanner.overlay(), body)
+                        return self._send(202 if result.get("started") else 200, result)
                     if body.get("action") == "start":
                         return self._send(202, work.start(state.doc or state.load(), scanner.overlay(), body))
                     if body.get("action") == "stop":
                         return self._send(200, work.stop(body.get("id")))
                     if body.get("action") == "acknowledge":
                         return self._send(200, work.acknowledge(body.get("id")))
-                    raise ValueError("Choose start or stop.")
+                    raise ValueError("Choose a supported job action.")
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/autopilot":
+                from . import autopilot, autopilot_patches, autopilot_suggestions
+                try:
+                    if body.get("action") == "suggestions":
+                        return self._send(200, autopilot_suggestions.view(state.doc or state.load(), scanner.overlay()))
+                    if body.get("action") == "refresh-suggestions":
+                        return self._send(202, autopilot_suggestions.refresh(state.doc or state.load(), scanner.overlay()))
+                    if body.get("action") == "start":
+                        return self._send(202, autopilot.submit(body))
+                    if body.get("action") == "start-project":
+                        return self._send(202, autopilot.submit(body, state.doc or state.load(), scanner.overlay()))
+                    if body.get("action") == "acknowledge":
+                        return self._send(200, autopilot.acknowledge(body.get("id")))
+                    if body.get("action") == "review-patch":
+                        return self._send(200, autopilot_patches.review(body.get("id"), state.doc or state.load(), scanner.overlay()))
+                    if body.get("action") == "apply-patch":
+                        return self._send(200, autopilot_patches.apply(body, state.doc or state.load(), scanner.overlay()))
+                    raise ValueError("Choose an autopilot action.")
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    return self._send(400, {"error": str(error)})
             if path == "/api/sessions/resume":
                 from . import session_index
                 try:
@@ -560,6 +598,8 @@ def serve(port=7789, open_browser=False, log=False):
     except OSError:
         raise SystemExit(f"Port {port} is in use by another program. Start Hangar on another one: python engine/main.py serve --port PORT")
     print(f"hangar: {url}  (Ctrl+C to stop)")
+    from . import autopilot
+    autopilot.supervise()
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
