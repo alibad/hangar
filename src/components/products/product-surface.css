@@ -1,0 +1,58 @@
+.pr, .hm { --pr-new: #ffb03b; --pr-fail: #ff5f52; --pr-ok: #3ccf91; --pr-people: #4aa3ff; --pr-release: #c084fc; --pr-public: #f472b6; }
+
+/* ── the four numbers ─────────────────────────────────────────────────── */
+.pr-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pr-tile { --c: var(--hangar-primary); position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--workspace-line); background: linear-gradient(135deg, color-mix(in oklab, var(--c) 12%, var(--workspace-panel)), var(--workspace-panel) 70%); text-align: left; color: inherit; overflow: hidden; transition: transform .18s, box-shadow .18s, border-color .18s; }
+button.pr-tile { cursor: pointer; }
+button.pr-tile:hover { transform: translateY(-2px); border-color: color-mix(in oklab, var(--c) 50%, var(--workspace-line)); box-shadow: 0 10px 26px rgb(0 0 0 / .18); }
+button.pr-tile:active { transform: scale(.98); }
+.pr-tile.is-new { --c: var(--pr-new); } .pr-tile.is-people { --c: var(--pr-people); } .pr-tile.is-release { --c: var(--pr-release); }
+.pr-tile.is-fail { --c: var(--pr-fail); } .pr-tile.is-ok { --c: var(--pr-ok); }
+.pr-tile-icon { grid-row: 1 / span 3; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in oklab, var(--c) 20%, transparent); color: var(--c); }
+.pr-tile-value { font-size: 30px; line-height: 1.05; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pr-tile-label { font-size: 12.5px; color: var(--workspace-muted); }
+.pr-tile-sub { font-size: 11.5px; color: var(--workspace-muted); margin-top: 2px; }
+.pr-tile.is-people .pr-tile-sub { color: var(--pr-people); }
+/* ── filters ─────────────────────────────────────────────────────────── */
+.pr-filters { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--workspace-line); background: var(--workspace-panel); }
+.pr-filters button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 13px; border-radius: 999px; color: var(--workspace-muted); font-size: 12.5px; transition: background .15s, color .15s; }
+.pr-filters button:hover { color: var(--workspace-ink); }
+.pr-filters button[aria-pressed=true] { background: var(--hangar-primary-soft); color: var(--workspace-ink); }
+.pr-filters small { font-size: 11px; opacity: .8; font-variant-numeric: tabular-nums; }
+
+/* ── product cards ───────────────────────────────────────────────────── */
+.pr-islands { display: grid; gap: 18px; }
+.pr-island { min-width: 0; }
+.pr-island > h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+.pr-island > h3 small { color: var(--workspace-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.pr-card { --c: var(--workspace-line); border-radius: 16px; border: 1px solid var(--workspace-line); background: var(--workspace-panel); box-shadow: inset 3px 0 0 var(--c); overflow: hidden; transition: transform .18s, box-shadow .18s, border-color .18s; }
+.pr-card.is-new { --c: var(--pr-new); } .pr-card.is-fail { --c: var(--pr-fail); } .pr-card.is-public { --c: var(--pr-public); }
+.pr-card.is-quiet { opacity: .75; }
+.pr-card:hover { transform: translateY(-2px); box-shadow: inset 3px 0 0 var(--c), 0 12px 28px rgb(0 0 0 / .2); }
+.pr-card.is-open { grid-column: 1 / -1; transform: none; border-color: color-mix(in oklab, var(--hangar-primary) 40%, var(--workspace-line)); }
+.pr-card-main { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 14px 14px 12px 16px; text-align: left; color: inherit; cursor: pointer; }
+.pr-card-main:active { transform: scale(.99); }
+.pr-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pr-emblem { display: grid; place-items: center; flex-shrink: 0; border-radius: 11px; overflow: hidden; background: color-mix(in oklab, var(--workspace-ink) 8%, var(--workspace-panel)); }
+.pr-emblem img { width: 100%; height: 100%; object-fit: cover; }
+.pr-emblem b { font-size: 12px; font-weight: 700; color: var(--workspace-muted); letter-spacing: .02em; }
+.pr-card-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pr-card-name b { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-card-name small { font-size: 12px; color: var(--workspace-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-flag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: color-mix(in oklab, var(--pr-public) 16%, transparent); color: var(--pr-public); font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.pr-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pr-stat { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; padding: 7px 9px; border-radius: 10px; background: var(--workspace-inset); font-size: 11.5px; color: var(--workspace-muted); min-width: 0; }
+.pr-stat svg { align-self: center; flex-shrink: 0; }
+.pr-stat b { font-size: 16px; font-weight: 650; color: var(--workspace-ink); font-variant-numeric: tabular-nums; }
+.pr-stat b.is-dim { color: var(--workspace-muted); font-weight: 500; }
+.pr-stat small { font-size: 10.5px; }
+.pr-stat.is-hot { background: color-mix(in oklab, var(--pr-new) 14%, var(--workspace-inset)); }
+.pr-stat.is-hot svg { color: var(--pr-new); }
+.pr-stat.is-release.is-ready svg { color: var(--pr-ok); }
+.pr-stat.is-release.is-error { background: color-mix(in oklab, var(--pr-fail) 14%, var(--workspace-inset)); }
+.pr-stat.is-release.is-error svg, .pr-stat.is-release.is-error small { color: var(--pr-fail); }
+.pr-stat.is-release.is-building svg { color: var(--pr-new); }
+.pr-card { position: relative; }
+.pr-card.is-starred { border-color: color-mix(in oklab, var(--pr-new) 40%, var(--workspace-line)); }
+.pr-filters button.is-focus svg { color: var(--pr-new); }
