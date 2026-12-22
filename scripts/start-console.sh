@@ -76,4 +76,8 @@ echo "=== console starting $(date '+%Y-%m-%d %H:%M:%S') on $(node --version) ===
 # Foreground, so launchd watches the real server and not a launcher that exits
 # immediately. Port comes from package.json's start script -- 8003, the same
 # address as BeTenshi, because it is the same product.
+# Start the local tour broker only on machines with a provisioned app library.
+if [ -s var/native-tour-root ] && [ -f scripts/native-walkthrough/start.sh ]; then
+  bash scripts/native-walkthrough/start.sh --service >> "$log" 2>&1 || echo "Tour library unavailable" >> "$log"
+fi
 exec npm start >> "$log" 2>&1

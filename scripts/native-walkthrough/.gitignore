@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# Launch manifests are absolute paths into one machine's checkouts and private
+# builds, like scripts/service-commands.json. Keep them on that machine.
+/native/launches/*.json

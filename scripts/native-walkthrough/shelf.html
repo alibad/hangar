@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/shelf.css" />
+    <script src="/shelf.js" type="module"></script>
+    <title>Hangar · Tour library</title>
+  </head>
+  <body>
+    <header>
+      <b
+        ><i>▶</i> Hangar &nbsp; / &nbsp;
+        <span id="library">Tour library</span></b
+      >
+      <div><button id="en">EN</button><button id="ar">عربي</button></div>
+    </header>
+    <main>
+      <div class="scope">
+        <button id="all">All apps</button
+        ><button id="mobile">Mobile apps</button>
+      </div>
+      <div id="feature"></div>
+      <nav>
+        <h2 id="count" aria-live="polite"></h2>
+        <input
+          type="search"
+          id="search"
+          placeholder="Find a product, role or chapter…"
+          aria-label="Search tours"
+        />
+      </nav>
+      <p id="mobile-note" hidden></p>
+      <section id="cards"></section>
+    </main>
+  </body>
+</html>

@@ -60,6 +60,7 @@ export default function RootLayout({
       <body className="bg-gray-950 text-gray-100 min-h-screen">
         <PublicHostGuard />
         <ThemeProvider>{children}</ThemeProvider>
+      <script dangerouslySetInnerHTML={{ __html: `(()=>{if(!['127.0.0.1','localhost'].includes(location.hostname))return;try{if(new URLSearchParams(location.search).get('walkthrough')!=='hangar'&&sessionStorage.getItem('hq:active')!=='hangar')return;const s=document.createElement('script');s.src='/hq-tour.js';document.head.append(s)}catch{}})();` }} />
       </body>
     </html>
   );
