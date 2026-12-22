@@ -2,6 +2,16 @@
 
 Open **Sessions → Autopilot** on the local console. A successful local verification leaves a receipt in run history. An interrupted worker, invalidated checkout, or final verification failure leaves a decision in the inbox. Acknowledging a decision clears its badge and keeps the run and its evidence.
 
+## Suggestions
+
+Open a suggestion to see the original request, project evidence, proposed work and how to verify it. Suggestions are previews. They cannot submit a task, create a worktree, edit a project or send a notification.
+
+**New read** asks before sending excerpts of recent requests and replies, filenames and Git summaries to your signed-in Codex reader. Step Back uses a rolling seven-day window. Only recent requests you wrote in a session linked to a project qualify. An earlier request in a newly active conversation still ages out. A read can produce fewer than ten suggestions. The latest preview stays in the private engine data directory.
+
+**Recheck** compares each cited file, Git base and session timestamp locally. **Check first** flags possible overlap, missing evidence or a changed source. A match only establishes that the local evidence is unchanged. Check external facts again before acting. Paused and stopped goals and expired requests drop out of the list.
+
+Run `python3 -B engine/check_autopilot_suggestions.py` for local fixture tests with the reader stubbed out.
+
 ## Start a project task
 
 Choose a project and its verifier under **Start a project task**. Describe the change, select the committed files Codex may edit, and press **Start in worktree**. The worktree starts from the displayed commit and has private Git metadata. Find the verification receipt in run history. Use **Reload project files** if the project's HEAD moves while you compose.

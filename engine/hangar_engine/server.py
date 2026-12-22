@@ -309,8 +309,12 @@ def make_handler(state, port):
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
             if path == "/api/autopilot":
-                from . import autopilot, autopilot_patches
+                from . import autopilot, autopilot_patches, autopilot_suggestions
                 try:
+                    if body.get("action") == "suggestions":
+                        return self._send(200, autopilot_suggestions.view(state.doc or state.load(), scanner.overlay()))
+                    if body.get("action") == "refresh-suggestions":
+                        return self._send(202, autopilot_suggestions.refresh(state.doc or state.load(), scanner.overlay()))
                     if body.get("action") == "start":
                         return self._send(202, autopilot.submit(body))
                     if body.get("action") == "start-project":

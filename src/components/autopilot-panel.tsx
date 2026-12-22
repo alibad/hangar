@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Play } from "lucide-react";
 import AutopilotPatchReview from "./autopilot-patch-review";
+import AutopilotSuggestions from "./autopilot-suggestions";
 import AutopilotTaskForm, { type AutopilotProject, type ProjectTask } from "./autopilot-task-form";
 
 type Workflow = { id: string; title: string; repo: string; task: string };
@@ -115,6 +116,7 @@ export default function AutopilotPanel({ visible, onAttention }: { visible: bool
           </div>
         ))}
       </section>
+      <AutopilotSuggestions visible={visible} request={request} />
       {projects.length > 0 && <AutopilotTaskForm projects={projects} busy={busy || active}
         onStart={task => start({ action: "start-project", ...task })} />}
       {data?.supported && !projects.length && (
