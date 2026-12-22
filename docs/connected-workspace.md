@@ -16,7 +16,11 @@ The engine keeps running when Hangar restarts. After an update, Hangar notices t
 the engine's Python files in the checkout differ from the code the running engine
 reports in `/api/status`, asks it to stop (`POST /api/shutdown`, loopback only) and
 starts a fresh one. It waits while a coding job is running, so no job is left
-unobserved. An engine from before 22 December 2026 cannot be asked to stop: stop
+unobserved. Where a service manager runs the engine (a launchd service on a Mac),
+Hangar gives it a few seconds to start the engine again before starting one
+itself. If the engine comes back on the same old code, the service runs another
+copy of the engine, and Hangar leaves it alone rather than stopping it again:
+point the service at this checkout's `engine/main.py`. An engine from before 22 December 2026 cannot be asked to stop: stop
 its `engine/main.py serve` process once by hand, or restart the computer.
 
 The first scan discovers common code folders under your home directory. Review

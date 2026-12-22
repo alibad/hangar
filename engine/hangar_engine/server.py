@@ -212,7 +212,8 @@ def make_handler(state, port):
                 return self._logo((parse_qs(url.query).get("repo") or [""])[0])
             if path == "/api/status":
                 return self._send(200, {"protocol": "hangar-engine-v1", "scanning": state.scanning, "progress": state.progress, "error": state.error,
-                                        "generatedAt": (state.doc or {}).get("generatedAt"), "code": CODE, "busy": busy()})
+                                        "generatedAt": (state.doc or {}).get("generatedAt"), "code": CODE, "busy": busy(),
+                                        "pid": os.getpid()})
             return self._static(path)
 
         def do_POST(self):

@@ -14,22 +14,31 @@ const runtime = globalThis as typeof globalThis & {
   hangarEngineStarting?: Promise<string>;
   hangarEngineReady?: { base: string; until: number };
   hangarEngineAsked?: number;
+  hangarEngineStopped?: Set<string>;
 };
 
-type EngineStatus = { protocol: string; code?: string | null; busy?: boolean };
+type EngineStatus = { protocol: string; code?: string | null; busy?: boolean; pid?: number };
 
 /**
  * The engine outlives Hangar's own restarts and updates, so after an update it can still run the code it started with,
  * and the newer Hangar asks it for things it does not have (one update left a Work view failing with AttributeError
  * until someone stopped the old engine by hand). When the checkout's engine code differs from what the running engine
- * reports, and it runs no coding job, ask it to stop so a fresh one starts. An engine with a job keeps running and is
- * replaced later; one too old to stop on request is kept, and asked again at most once a minute.
+ * reports, and it runs no coding job, ask it to stop. True when it is gone and Hangar should start a fresh one.
+ *
+ * - An engine with a job keeps running and is replaced later.
+ * - One too old to stop on request is kept, and asked again at most once a minute.
+ * - A service manager (launchd on a Mac) may start the engine again by itself. Hangar waits a few seconds for that
+ *   before starting one, so two engines do not race for the port, and it never asks the same code to stop twice: an
+ *   engine that comes back on the code it was stopped on is started from somewhere else, and stopping it again would
+ *   only restart it again.
  */
 async function stopIfStale(base: string, status: EngineStatus, read: () => Promise<EngineStatus | null>): Promise<boolean> {
   let current: string;
   try { current = engineCode(join(process.cwd(), "engine")); } catch { return false; }
   // null: that engine could not read its own files, so a new one would not either. Leave it.
   if (status.code === null || status.code === current || status.busy) return false;
+  const stopped = runtime.hangarEngineStopped ||= new Set<string>();
+  if (stopped.has(status.code ?? "")) return false;
   if ((runtime.hangarEngineAsked ?? 0) > Date.now() - 60000) return false;
   runtime.hangarEngineAsked = Date.now();
   try {
@@ -37,11 +46,24 @@ async function stopIfStale(base: string, status: EngineStatus, read: () => Promi
       headers: { "Content-Type": "application/json", "X-Hangar": "1" }, body: "{}" });
     if (!response.ok) return false;
   } catch { return false; }
-  for (let i = 0; i < 40; i++) {
-    if (!(await read().catch(() => null))) return true;
-    await new Promise(resolve => setTimeout(resolve, 250));
+  stopped.add(status.code ?? "");
+  const pause = () => new Promise(resolve => setTimeout(resolve, 250));
+  const same = (now: EngineStatus) => now.code === status.code && (now.pid === undefined || status.pid === undefined || now.pid === status.pid);
+  // Until it lets go of the port. A different engine answering means something already replaced it.
+  let gone = false;
+  for (let i = 0; i < 40 && !gone; i++) {
+    const now = await read().catch(() => null);
+    if (!now) gone = true;
+    else if (!same(now)) return false;
+    else await pause();
   }
-  return false;
+  if (!gone) return false;
+  // Then whether a service manager brings it back by itself.
+  for (let i = 0; i < 32; i++) {
+    if (await read().catch(() => null)) return false;
+    await pause();
+  }
+  return true;
 }
 
 /** Start the bundled engine on demand, once across simultaneous requests/HMR. */

@@ -757,6 +757,7 @@ class IndependentEngine(unittest.TestCase):
         status = self.read("/api/status")
         self.assertRegex(status["code"], r"^[0-9a-f]{16}$")
         self.assertIs(status["busy"], False)
+        self.assertEqual(status["pid"], self.process.pid)
         # The same value the checkout's files give, which is what Hangar compares it with.
         found = subprocess.run([sys.executable, "-c", "from hangar_engine import fingerprint; print(fingerprint.code())"],
                                cwd=self.bundle / "engine", env=self.env, capture_output=True, text=True, check=True)
