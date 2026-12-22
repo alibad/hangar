@@ -13,10 +13,14 @@ must not remove actions or hide prerequisites.
   recorded purpose and next step, checkout state, and recent session evidence.
   Continuing sends the actual provider/session ID. New tasks have an editable draft;
   absent a recorded next step, the draft requests investigation before code changes.
-- **Manage islands** creates islands, assigns projects, and hides/restores an entire
-  island. Right-click an island or its label to open its controls. Empty custom islands
-  appear in management and become visible in the world after projects are added.
-  Hiding is reversible and preserves files, sessions, and plan links.
+- **Manage islands** opens Shape your islands: every island on the left, the open one on
+  the right. Right-click an island or its label on the map to open it there. **Rename**
+  sits beside the island's name (F2 or a double-click in the list also works) and changes
+  only the name. Select projects and choose Move to…, or drag them onto an island; Add
+  projects brings them in from elsewhere. An island or its projects can leave the map and
+  come back. Changes save at once, and moves, renames and hiding offer Undo. Empty custom
+  islands appear in management and on the map once they have a project. Files, sessions
+  and plan links are never touched. Uncategorized is the holding area and keeps its name.
   Island operations now run in Hangar and persist to ignored `var/islands.json`.
   They use the existing project catalog but do not require the scanner's newer
   workspace endpoint or a scanner restart. Each connected machine owns its preferences.
