@@ -84,6 +84,17 @@ connects only for a logged-in user unless
 left at the sign-in screen after a restart (after Windows Update, say) stays
 disconnected until someone logs in.
 
+To come back without a login on Windows, turn on Run unattended and let the
+console run from two scheduled tasks that share `scripts/start-console.ps1`:
+"BeTenshi Console" starts at startup whether anyone is signed in or not (it
+stores the Windows password and runs hidden, in session 0), and "BeTenshi
+Console (desktop)" starts at logon in the signed-in session. At sign-in the
+hidden copy sees the desktop task, stops itself and frees the port, so windows
+Hangar opens (Show in Explorer, Open Draw Things) are visible again. A signed-in
+session cannot stop session-0 processes, so the hidden copy has to step aside on
+its own. After a sign-out without a restart nothing runs until the next sign-in
+or restart.
+
 Windows may ask once whether Node.js may accept connections; allow it for
 private networks. If the other computer says "Hangar did not answer", check
 that Hangar runs there, that step 2 is on there, and that "Allow incoming
