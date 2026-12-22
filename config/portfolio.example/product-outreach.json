@@ -1,0 +1,51 @@
+{
+  "notes.example": {
+    "reach": {
+      "assets": [
+        {
+          "id": "none",
+          "label": "Text only",
+          "detail": "No media attached",
+          "url": ""
+        }
+      ],
+      "opportunities": [
+        {
+          "id": "reddit-abc123",
+          "url": "https://www.reddit.com/r/example/comments/abc123/",
+          "community": "r/example",
+          "title": "Where do you keep meeting notes?",
+          "context": "The author loses notes between two apps.",
+          "fit": "Consider",
+          "reason": "A concrete workflow problem.",
+          "caution": "Read the community rules first.",
+          "observedAt": "2026-01-02T00:00:00Z",
+          "postedAt": "2026-01-01T00:00:00Z",
+          "source": "Research snapshot"
+        },
+        {
+          "id": "reddit-def456",
+          "url": "https://www.reddit.com/r/example/comments/def456/",
+          "community": "r/example",
+          "title": "I built a notes app",
+          "context": "Another maker's launch.",
+          "fit": "Research",
+          "reason": "Shows what people ask for.",
+          "caution": "Do not promote in someone else's launch.",
+          "observedAt": "2026-01-02T00:00:00Z",
+          "source": "Research snapshot"
+        }
+      ],
+      "drafts": {
+        "research": "Research note: this discussion is not a request for the app.",
+        "reddit": "Disclosure: I'm building Example Notes. It may fit what you described.\n\n{{link}}",
+        "bySource": {
+          "reddit-abc123": "Disclosure: I'm building Example Notes. You mentioned losing notes between apps.\n\n{{link}}"
+        },
+        "instagram": "Write it down once. Find it tomorrow.\n\n{{link}}",
+        "whatsapp": "Thanks for asking about Example Notes: {{link}}",
+        "inbound": "I'd like to see how Example Notes works."
+      }
+    }
+  }
+}

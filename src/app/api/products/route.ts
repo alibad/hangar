@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isHostedRuntime } from "@/lib/runtime";
+import { readPortfolio } from "@/lib/portfolio-data";
+import { portfolioView } from "@/lib/portfolio-data-shared";
 import { productsReport } from "@/lib/products";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +18,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   try {
     const report = await productsReport({ force: params.get("refresh") === "1", wait: params.get("wait") === "1" });
-    return NextResponse.json(report, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ...report, portfolio: portfolioView(readPortfolio()) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

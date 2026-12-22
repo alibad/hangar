@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { DATA_DIR } from "@/lib/db";
+import { readPortfolio } from "@/lib/portfolio-data";
 import { fleetGuard } from "@/lib/fleet";
 import { BufferError, bufferKey, bufferOrganizations, connectBuffer, createBufferIdea } from "@/lib/distribution-buffer";
 import { campaignActive, campaignCopy, usesBuffer } from "@/lib/distribution-campaign-shared";
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
     if (!organizations.some((entry) => entry.id === organization)) return reply({ error: "Choose an organization on your Buffer account." }, 400);
     const host = text(body.host, "Product", 254);
     const id = text(body.id, "Campaign", 100);
-    const store = openCampaignStore(join(DATA_DIR, "distribution-campaigns.sqlite"));
+    const store = openCampaignStore(join(DATA_DIR, "distribution-campaigns.sqlite"), readPortfolio().campaigns);
     try {
       const campaign = store.get(host, id);
       if (campaign.revision !== body.revision) throw new CampaignError("The campaign changed. Reload it and check the message.", 409);

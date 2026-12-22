@@ -5,12 +5,12 @@ description: Run Hangar's app distribution workflow. Use for a launch, ongoing m
 
 # Product distribution
 
-Open **Products → Portfolio plan** to review your current Focus list, saved campaign status, proposed experiments, and focused map projects without a product entry. Open the campaign or the distribution workspace for the chosen product. In **Products → Distribution**, search by app name, domain or known alias to find more apps. The app's public surfaces, audience, first useful action and planned experiment come from `config/product-distribution.json`. The board combines the saved SEO assessment, product usage and mapped feedback inboxes. Prefer observed source data when a plan and a provider report differ.
+Open **Products → Portfolio plan** to review your current Focus list, saved campaign status, proposed experiments, and focused map projects without a product entry. Open the campaign or the distribution workspace for the chosen product. In **Products → Distribution**, search by app name, domain or known alias to find more apps. The app's public surfaces, audience, first useful action and planned experiment come from `product-distribution.json` in the portfolio folder (`docs/portfolio-data.md`). The board combines the saved SEO assessment, product usage and mapped feedback inboxes. Prefer observed source data when a plan and a provider report differ.
 
 Read the latest World priorities before choosing what to ship. **Pick priorities**
 sets Focus or Parked on the linked map projects and saves choices for products
 without a map link. Confirmed app, site and supporting surfaces are grouped in
-`config/product-groups.json`. Work from Focus first and leave
+`product-groups.json` in the portfolio folder (`docs/portfolio-data.md`). Work from Focus first and leave
 Parked products out of new outreach until Ali brings them back. Treat unmarked
 or mixed priorities as undecided and keep any unapproved outreach as a draft.
 

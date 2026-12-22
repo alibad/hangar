@@ -14,15 +14,15 @@ test("preparation persists separately for a domain and a catalog-only product an
   const dir = mkdtempSync(join(tmpdir(), "hangar-prep-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const db = join(dir, "test.sqlite");
-  const result = distributionRecord(db, "plans.quest", record);
+  const result = distributionRecord(db, "notes.example", record);
   assert.deepEqual(result, { ...record, revision: 1 });
-  assert.deepEqual(distributionRecord(db, "plans.quest"), result);
-  assert.equal(distributionRecord(db, "plans.quest", record), null);
+  assert.deepEqual(distributionRecord(db, "notes.example"), result);
+  assert.equal(distributionRecord(db, "notes.example", record), null);
   assert.equal(distributionRecord(db, "product:local").pilot, null);
   assert.equal(distributionRecord(db, "product:local", { ...record, pilot: null }).revision, 1);
-  assert.equal(distributionRecord(db, "plans.quest", { ...result, pilot: null }).revision, 2);
-  assert.equal(distributionRecord(db, "plans.quest", result), null);
-  assert.deepEqual(distributionRecord(db, "plans.quest").brief, brief);
+  assert.equal(distributionRecord(db, "notes.example", { ...result, pilot: null }).revision, 2);
+  assert.equal(distributionRecord(db, "notes.example", result), null);
+  assert.deepEqual(distributionRecord(db, "notes.example").brief, brief);
 });
 
 test("manual counts are nested, anonymous aggregates with explicit unknowns", () => {

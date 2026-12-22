@@ -1,0 +1,12 @@
+{
+  "notes.example": {
+    "name": "Example Notes",
+    "pages": [
+      "/",
+      "/start"
+    ],
+    "keywords": [
+      "meeting notes app"
+    ]
+  }
+}

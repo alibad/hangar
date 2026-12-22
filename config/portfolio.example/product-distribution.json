@@ -1,0 +1,18 @@
+{
+  "notes.example": {
+    "name": "Example Notes",
+    "relatedRepos": [
+      "me/notes-site",
+      "me/notes-ios"
+    ],
+    "landingPath": "/start",
+    "platforms": {
+      "Web app": "https://app.notes.example/"
+    },
+    "audience": "People who lose track of meeting notes",
+    "experiment": "Ask five people to save one note after a real meeting.",
+    "activation": "Save a first note",
+    "returnAction": "Open a saved note on another day",
+    "terms": "notes, meetings, writing"
+  }
+}

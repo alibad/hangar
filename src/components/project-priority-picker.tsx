@@ -4,10 +4,11 @@ import { Check, Circle, Layers2, Pause, Search, Sparkles, Star, X } from "lucide
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { matchesPickerOption, PickerMark, SearchPicker, type PickerOption } from "./ui/search-picker";
 import { priorityOf, priorityProjectsFor, productPriority, productPriorityOptions, savePriority, type Priority, type PriorityAtlas } from "@/lib/project-priorities";
-import type { Product, ProductsResponse } from "@/lib/products-shared";
+import type { ProductsResponse } from "@/lib/products-shared";
 import "./project-priority-picker.css";
 
 type Scope = "products" | "projects";
+type Catalog = Pick<ProductsResponse, "products" | "portfolio">;
 type Status = Priority | "mixed";
 type Row = PickerOption & { projectIds: string[]; islands: string[]; priority: Status; repos?: string[]; scopeDetail?: string };
 const statusText = { focus: "Focus", parked: "Parked", mixed: "Mixed", unset: "Unmarked" } as const;
@@ -21,7 +22,7 @@ async function get<T>(url: string, signal: AbortSignal) {
 }
 
 export default function ProjectPriorityPicker({ machine = "local", initialScope, products, onClose }: {
-  machine?: string; initialScope: Scope; products?: Product[]; onClose: () => void;
+  machine?: string; initialScope: Scope; products?: Catalog; onClose: () => void;
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -30,7 +31,7 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
   const suggestionRequest = useRef<AbortController | null>(null);
   const [scope, setScope] = useState<Scope>(initialScope);
   const [atlas, setAtlas] = useState<PriorityAtlas | null>(null);
-  const [catalog, setCatalog] = useState<Product[] | null>(products ?? null);
+  const [catalog, setCatalog] = useState<Catalog | null>(products ?? null);
   const [loadError, setLoadError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [query, setQuery] = useState("");
@@ -61,7 +62,7 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
   useEffect(() => {
     if (machine !== "local" || products) return;
     const controller = new AbortController();
-    void get<ProductsResponse>("/api/products", controller.signal).then(data => setCatalog(data.products)).catch(error => {
+    void get<ProductsResponse>("/api/products", controller.signal).then(setCatalog).catch(error => {
       if (!controller.signal.aborted) setCatalogError(error.message);
     });
     return () => controller.abort();
@@ -72,7 +73,7 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
     if (!atlas) return [];
     const areas = new Map((atlas.islands ?? atlas.families).map(area => [area.id, area.name]));
     if (scope === "products") {
-      return productPriorityOptions(catalog ?? []).map(app => {
+      return (catalog ? productPriorityOptions(catalog.products, catalog.portfolio) : []).map(app => {
         const linked = priorityProjectsFor(app.repos, atlas.repos);
         const focused = linked.filter(project => project.attention === "focus").length;
         return { ...app, detail: [app.detail, ...new Set(linked.map(project => areas.get(project.family)).filter(Boolean))].join(" · "),

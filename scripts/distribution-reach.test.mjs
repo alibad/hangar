@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initialReach, redditUrl } from "../src/lib/distribution-reach-shared.ts";
+import { initialReach, redditUrl, startingReachDraft } from "../src/lib/distribution-reach-shared.ts";
 import { openReachStore } from "../src/lib/distribution-reach-store.ts";
 import { syftenOpportunities, verifyReachProvider } from "../src/lib/distribution-reach-providers.ts";
 import { localRequestAllowed } from "../src/lib/fleet-policy.ts";
 
+const plan = JSON.parse(readFileSync(new URL("../config/portfolio.example/product-outreach.json", import.meta.url), "utf8"))["notes.example"];
+
 test("sources are real research snapshots, with unknown original dates made explicit", () => {
-  const state = initialReach("scribe-quest.com");
-  assert.equal(state.opportunities.length, 3);
-  assert.equal(state.opportunities.find(x => x.id === "reddit-1wskin4").fit, "Research");
+  const state = initialReach(plan);
+  assert.equal(state.opportunities.length, 2);
+  assert.equal(state.opportunities.find(x => x.id === "reddit-def456").fit, "Research");
   assert.ok(state.opportunities.every(x => redditUrl(x.url) && x.source === "Research snapshot"));
-  assert.equal(state.opportunities[0].postedAt, "2026-10-15T00:00:00Z");
+  assert.equal(state.opportunities[0].postedAt, "2026-01-01T00:00:00Z");
   assert.equal(state.opportunities[1].postedAt, undefined);
-  assert.equal(initialReach("other.example").opportunities.length, 0);
+  assert.equal(initialReach().opportunities.length, 0);
+  const [asked, launch] = state.opportunities;
+  assert.match(startingReachDraft(plan.reach, asked, "Reddit", "https://notes.example/start"), /losing notes between apps[\s\S]*https:\/\/notes\.example\/start$/);
+  assert.equal(startingReachDraft(plan.reach, launch, "Reddit", "https://notes.example/start"), plan.reach.drafts.research);
   for (const url of ["https://www.reddit.com.evil.test/r/a/comments/abc/", "http://reddit.com/r/a/comments/abc/", "https://u@reddit.com/r/a/comments/abc/", "https://reddit.com:8443/r/a/comments/abc/", "https://reddit.com/api/submit"]) assert.equal(redditUrl(url), null);
 });
 
@@ -24,19 +29,19 @@ test("local drafts and credentials persist independently, with atomic stale-writ
   const path = join(dir, "reach.sqlite");
   let store = openReachStore(path);
   try {
-    const initial = initialReach("scribe-quest.com");
-    const updated = store.save("scribe-quest.com", initial, { ...initial, drafts: [{ sourceId: initial.opportunities[0].id, channel: "Reddit", text: "Draft for this exact thread", updatedAt: new Date().toISOString() }] }, { provider: "postiz", value: { token: "test-secret-not-for-browser" } });
+    const initial = initialReach(plan);
+    const updated = store.save("notes.example", initial, { ...initial, drafts: [{ sourceId: initial.opportunities[0].id, channel: "Reddit", text: "Draft for this exact thread", updatedAt: new Date().toISOString() }] }, { provider: "postiz", value: { token: "test-secret-not-for-browser" } });
     assert.equal(updated.revision, 1);
-    assert.throws(() => store.save("scribe-quest.com", initial, initial, { provider: "postiz", value: { token: "stale" } }), /changed/);
+    assert.throws(() => store.save("notes.example", initial, initial, { provider: "postiz", value: { token: "stale" } }), /changed/);
     store.close(); store = openReachStore(path);
-    const state = store.load("scribe-quest.com", initial);
+    const state = store.load("notes.example", initial);
     assert.equal(state.drafts[0].text, "Draft for this exact thread");
-    assert.equal(store.key("scribe-quest.com", "postiz").token, "test-secret-not-for-browser");
+    assert.equal(store.key("notes.example", "postiz").token, "test-secret-not-for-browser");
     assert.ok(!JSON.stringify(state).includes("secret"));
     assert.equal(statSync(path).mode & 0o777, 0o600);
     assert.equal(store.key("other.example", "postiz"), null);
-    store.save("scribe-quest.com", state, state, { provider: "postiz", value: null });
-    assert.equal(store.key("scribe-quest.com", "postiz"), null);
+    store.save("notes.example", state, state, { provider: "postiz", value: null });
+    assert.equal(store.key("notes.example", "postiz"), null);
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

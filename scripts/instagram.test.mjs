@@ -22,9 +22,9 @@ const draft = {
 };
 const prepared = { ...approve(draft, b), revision: 2 };
 test("one-week pack has a separate hook and editorial plan for every brand and day", () => {
-  const load = (n) => JSON.parse(readFileSync(new URL("../config/instagram-" + n + ".json", import.meta.url)));
+  const load = (n) => JSON.parse(readFileSync(new URL("../config/portfolio.example/instagram-" + n + ".json", import.meta.url)));
   const all = Object.entries(load("brands")).flatMap(([id, source]) => {
-    const rows = week({ name: source[0] }, source, load("challenges")[id] ?? [], load("pilot"));
+    const rows = week({ name: source[0] }, source, load("challenges")[id] ?? [], []);
     assert.equal(rows.length, 7);
     assert.ok(rows.every((row) => row.length === 4 && row.every(Boolean)));
     assert.ok(source[1].length <= 150);

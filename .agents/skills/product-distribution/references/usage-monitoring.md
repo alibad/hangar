@@ -3,7 +3,7 @@
 Start with the product's existing event registry, admin console and feedback
 inbox. Map the useful action people came to do, whether they return to do it,
 and the places where they can report friction. Keep the definitions specific to
-the app. `config/product-monitoring.json` records the existing admin links and
+the app. `product-monitoring.json` in the portfolio folder (`docs/portfolio-data.md`) records the existing admin links and
 alert paths checked in source.
 
 1. Use the `lifecycle-email` skill for the product event taxonomy and Google

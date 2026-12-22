@@ -1,3 +1,5 @@
+import type { PortfolioView } from "./portfolio-data-shared";
+
 // What the Products board shows, shared by the server (src/lib/products.ts) and the page. No Node imports here.
 
 export type FeedbackIssue = {
@@ -83,7 +85,7 @@ export type ProductsReport = {
   configured: boolean;
 };
 
-export type ProductsResponse = ProductsReport & { refreshing: boolean; stale: boolean };
+export type ProductsResponse = ProductsReport & { refreshing: boolean; stale: boolean; portfolio: PortfolioView };
 
 export const WEEK_MS = 7 * 86_400_000;
 

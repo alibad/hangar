@@ -1,4 +1,5 @@
 import { mobileProducts } from "@/lib/mobile-portfolio";
+import { readPortfolio } from "@/lib/portfolio-data";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   try {
     const report = JSON.parse(await readFile(join(DATA_DIR, "products.json"), "utf8")) as ProductsReport;
     if (report.schema !== PRODUCTS_SCHEMA) throw new Error();
-    await mobileProducts(report, portfolio);
+    await mobileProducts(report, portfolio, readPortfolio());
   } catch { portfolio.errors.push("Refresh the Products report on desktop to load product metrics."); }
   const byHost = new Map<string, Marketing>();
   const get = (host: string) => {

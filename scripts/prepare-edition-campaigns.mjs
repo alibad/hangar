@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { portfolioDir } from "./portfolio-dir.mjs";
 
-const plans = JSON.parse(readFileSync("config/edition-campaigns.json", "utf8"));
+const plans = JSON.parse(readFileSync(join(portfolioDir(), "edition-campaigns.json"), "utf8"));
 async function api(path, body) {
   const response = await fetch("http://127.0.0.1:8003/api/products/" + path, {
     method: body ? "POST" : "GET",

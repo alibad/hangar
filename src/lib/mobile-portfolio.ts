@@ -5,7 +5,8 @@ import sharp from "sharp";
 import { islandStore } from "./island-store";
 import { engineAddress } from "./project-engine";
 import { productArt } from "./product-art";
-import { priorityOf, productRepositories, productsByIsland, productTargets, type PriorityAtlas } from "./project-priorities";
+import { priorityOf, productRepositories, productsByIsland, productTargets, type Plans, type PriorityAtlas } from "./project-priorities";
+import { emptyPortfolio } from "./portfolio-files";
 import type { ProductsReport } from "./products-shared";
 import type { MobileProduct, Portfolio } from "./mobile";
 
@@ -74,7 +75,7 @@ function artwork(art: ReturnType<typeof productArt>) {
   return image;
 }
 
-export async function mobileProducts(report: ProductsReport, portfolio: Portfolio) {
+export async function mobileProducts(report: ProductsReport, portfolio: Portfolio, plans: Plans = emptyPortfolio()) {
   const { sources: { github, analytics, vercel }, totals: t } = report;
   portfolio.at = report.generatedAt;
   portfolio.totals = { fresh: github.ok ? t.feedbackWeek : null, users: analytics.ok ? t.usersWeek : null,
@@ -91,7 +92,7 @@ export async function mobileProducts(report: ProductsReport, portfolio: Portfoli
   const logos = new Map(atlas?.repos.flatMap(r => r.fullName ? [[r.fullName.toLowerCase(), {
     id: r.id, hash: r.sites?.find(s => s.logo)?.logo?.hash, attention: priorityOf(r),
   }] as const] : []));
-  const targets = productTargets(report.products, logos, atlas?.productAttention);
+  const targets = productTargets(report.products, logos, plans, atlas?.productAttention);
   const groups = atlas ? productsByIsland(report.products, atlas) : [{ name: "Portfolio", products: report.products }];
   const pending: (() => Promise<void>)[] = [];
   const images = new Map<string, string>();

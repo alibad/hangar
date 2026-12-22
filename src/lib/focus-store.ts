@@ -2,15 +2,16 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { applyFocus, emptyFocus, normalizeFocus, type FocusData } from "./focus-board";
-import groups from "../../config/product-groups.json";
+import { readPortfolio } from "./portfolio-data";
 
 // Your goals and weekly numbers are yours, not the project's: they stay in var/, which is never committed.
 const FILE = process.env.HANGAR_FOCUS_FILE || join(process.cwd(), "var", "focus.json");
 let queue: Promise<unknown> = Promise.resolve();
-const productAliases = new Map(groups.flatMap(group => group.members.map(id => [id, group.id] as const)));
+const productAliases = () => new Map(readPortfolio().groups.flatMap(group => group.members.map(id => [id, group.id] as const)));
 
 function groupedFocus(data: FocusData): FocusData {
-  const productId = (id: string) => productAliases.get(id) ?? id;
+  const aliases = productAliases();
+  const productId = (id: string) => aliases.get(id) ?? id;
   const weeks: FocusData["weeks"] = Object.create(null);
   // Keep a canonical value when both surfaces have a manual count for the same week.
   const entries = Object.entries(data.weeks).sort(([a], [b]) => Number(productId(a) === a) - Number(productId(b) === b));
@@ -35,7 +36,7 @@ export async function readFocus(): Promise<FocusData> {
 export function changeFocus(action: unknown): Promise<FocusData> {
   const change = queue.then(async () => {
     const target = action && typeof action === "object" && "product" in action && typeof action.product === "string"
-      ? { ...action, product: productAliases.get(action.product) ?? action.product } : action;
+      ? { ...action, product: productAliases().get(action.product) ?? action.product } : action;
     const next = applyFocus(await readFocus(), target, () => randomUUID().slice(0, 8));
     await mkdir(dirname(FILE), { recursive: true });
     const temp = `${FILE}.${randomUUID()}.tmp`;

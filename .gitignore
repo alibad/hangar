@@ -50,6 +50,13 @@ public/walkthroughs/
 next-env.d.ts
 # The Products board's list of this machine's apps (see config/products.example.json).
 /config/products.local.json
+# Your products' plans, outreach and Instagram briefs belong in the data folder, never here (see docs/portfolio-data.md).
+/config/product-*.json
+/config/instagram-*.json
+/config/edition-*.json
+/public/instagram/
+/scripts/native-walkthrough/apps.json
+/scripts/native-walkthrough/native/guides/
 
 # Staged local console builds must stay out of Tailwind source discovery.
 .ig-next/

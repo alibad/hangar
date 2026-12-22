@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DATA_DIR } from "@/lib/db";
+import { readPortfolio } from "@/lib/portfolio-data";
 import { fleetGuard } from "@/lib/fleet";
 import { stackQuestAudience } from "@/lib/distribution-audience";
 import { campaignActive, campaignCopy, campaignReach, type Campaign } from "@/lib/distribution-campaign-shared";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const headers = { "Cache-Control": "no-store" };
 const reply = (body: unknown, status = 200) => Response.json(body, { headers, status });
-const open = () => openCampaignStore(join(DATA_DIR, "distribution-campaigns.sqlite"));
+const open = () => openCampaignStore(join(DATA_DIR, "distribution-campaigns.sqlite"), readPortfolio().campaigns);
 
 function hostFrom(request: Request) {
   const value = new URL(request.url).searchParams.get("host");

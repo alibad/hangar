@@ -5,9 +5,9 @@ import { AlertTriangle, ArrowRight, ArrowUpRight, Check, FolderGit2, GitCommitHo
 import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
 import { getHostId } from "@/lib/host";
-import { localTourUrl } from "./local-tours";
+import { own } from "@/lib/portfolio-data-shared";
 import { MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
-import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges,
+import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges, type Plans,
   type Priority, type PriorityAtlas } from "@/lib/project-priorities";
 import ProjectPriorityPicker from "../project-priority-picker";
 import ProductDistributionView from "./distribution-view";
@@ -24,6 +24,7 @@ const FILTER_KEY = "hangar-products-filter";
 const INBOX_SHOWN = 6;
 
 /** A repository as Hangar's World knows it: its project id, name, logo and whether it is checked out here. */
+const noPlans: Plans = { distribution: {}, groups: [] };
 type Logo = { id: string; name: string; hash?: string; here: boolean; dirty: number; attention: Priority };
 
 /** The World's projects by owner/name, so a product can show its repositories' logos and open them as projects. */
@@ -111,16 +112,15 @@ function StarButton({ product: p, starred, onStar }: { product: Product; starred
   </button>;
 }
 
-function ProductCard({ product: p, logos, open, onToggle, starred, onStar }: { product: Product; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
+function ProductCard({ product: p, tour, logos, open, onToggle, starred, onStar }: { product: Product; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
   const last = p.releases.last;
-  const tour = getHostId() === "b5" && localTourUrl(p.id);
   return <ProductSurface product={p} open={open} onToggle={onToggle} starred={starred}
     star={<StarButton product={p} starred={starred} onStar={onStar} />}
     emblem={<Emblem product={p} logos={logos} />}>
     {open && <div className="pr-detail">
       {p.id === "inner-quest" && <AssessmentExperiments />}
       <ProductProjects product={p} logos={logos} />
-      {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
+      {tour && <a href={`http://127.0.0.1:3370/open/${tour}`} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
         {p.feedback.latest.length ? <ul className="pr-issues">{p.feedback.latest.map((i) => <IssueRow key={i.url} issue={i} logos={logos} />)}</ul>
@@ -370,7 +370,7 @@ export default function ProductsView({ active }: { active: boolean }) {
   };
 
   const byId = useMemo(() => new Map((data?.products ?? []).map((p) => [p.id, p])), [data]);
-  const targets = useMemo(() => productTargets(data?.products ?? [], logos, productAttention), [data, logos, productAttention]);
+  const targets = useMemo(() => productTargets(data?.products ?? [], logos, data?.portfolio ?? noPlans, productAttention), [data, logos, productAttention]);
   const lists = useMemo(() => {
     const all = data?.products ?? [];
     return { focus: all.filter(p => targets.get(p.id)?.inFocus),
@@ -444,12 +444,12 @@ export default function ProductsView({ active }: { active: boolean }) {
     </section>}
 
     </>}
-    {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data.products} onClose={() => setPickingPriorities(false)} />}
+    {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data} onClose={() => setPickingPriorities(false)} />}
     {filter === "plan" ? <PortfolioPlan data={data} atlas={atlas} atlasError={atlasError} onPriorities={() => setPickingPriorities(true)} />
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;
-          return <ProductCard key={p.id} product={p} logos={logos} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
+          return <ProductCard key={p.id} product={p} logos={logos} tour={getHostId() === "b5" ? own(data.portfolio.tours, p.id) : undefined} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
             starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
         }} />}
   </div>;

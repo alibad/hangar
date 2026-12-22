@@ -461,7 +461,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
     setBatch(false);
     setError("");
   }
-  const b = data?.brands.find((x) => x.id === libraryId(host)) ?? (tab === "Account setup" ? data?.brands[0] : undefined);
+  const b = data?.brands.find((x) => x.id === libraryId(host, data?.profiles)) ?? (tab === "Account setup" ? data?.brands[0] : undefined);
   const allPosts = data?.stories.filter((p) => p.host === b?.id) ?? [];
   const today = dubai(new Date().toISOString()).slice(0, 10);
   const upcoming = allPosts.filter((x) => dubai(x.when).slice(0, 10) >= today);
@@ -655,7 +655,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
           </p>
         )}
         {tab === "Account setup" ? (
-          <InstagramSetup data={data} run={run} host={libraryId(host)} select={h => onPick(h,true)} openStudio={pick} />
+          <InstagramSetup data={data} run={run} host={libraryId(host, data?.profiles)} select={h => onPick(h,true)} openStudio={pick} />
         ) : tab === "Review" ? (
           <InstagramReview
             data={data}

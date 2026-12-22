@@ -1,7 +1,5 @@
-import config from "../../config/product-distribution.json";
-import groups from "../../config/product-groups.json";
 import type { Product } from "./products-shared";
-import type { DistributionActivityConfig } from "./product-distribution-shared";
+import { own, type PortfolioData } from "./portfolio-data-shared";
 import { workspaceResponse } from "./workspace-response";
 
 export type Priority = "focus" | "parked" | null;
@@ -39,10 +37,8 @@ export function productPriority(projects: Pick<PriorityProject, "attention">[], 
 
 export const productDomain = (host: string | null) => host?.replace(/^www\./i, "").toLowerCase();
 
-export const distributionPlans: Record<string, {
-  name: string; aliases?: string[]; relatedRepos: string[]; landingPath: string; platforms: Record<string, string>;
-  audience?: string; experiment?: string; activation?: string; returnAction?: string; firebaseActivity?: DistributionActivityConfig;
-}> = config;
+/** The plans and groups the owner wrote for their products; both are empty on a Hangar without a portfolio. */
+export type Plans = Pick<PortfolioData, "distribution" | "groups">;
 
 export function productRepositories(product: Product) {
   return [...new Set([...product.repos, ...product.sites.flatMap(site => site.repo ? [site.repo] : [])].map(name => name.toLowerCase()))];
@@ -71,20 +67,21 @@ export function productsByIsland(products: Product[], atlas: PriorityAtlas) {
   return [...sections.filter(section => section.id !== uncategorized.id), uncategorized, unlinked].filter(section => section.products.length);
 }
 
-export function productsForDistribution(products: Product[], host: string) {
-  const plan = Object.hasOwn(distributionPlans, host) ? distributionPlans[host] : undefined;
+export function productsForDistribution(products: Product[], host: string, { distribution, groups }: Plans) {
+  const plan = own(distribution, host);
   const group = groups.find(group => group.domain === host);
   return products.filter(product => productDomain(product.domain) === host ||
     group?.members.includes(product.id) || productRepositories(product).some(repo => plan?.relatedRepos.includes(repo)));
 }
 
-export function distributionOptions(products: Product[]) {
+export function distributionOptions(products: Product[], plans: Plans) {
+  const { distribution, groups } = plans;
   const grouped = new Set<string>();
-  const known = new Set([...Object.keys(distributionPlans), ...groups.map(group => group.domain)]);
+  const known = new Set([...Object.keys(distribution), ...groups.map(group => group.domain)]);
   const apps = [...known].flatMap(id => {
-    const plan = Object.hasOwn(distributionPlans, id) ? distributionPlans[id] : undefined;
+    const plan = own(distribution, id);
     const group = groups.find(group => group.domain === id);
-    const related = productsForDistribution(products, id);
+    const related = productsForDistribution(products, id, plans);
     if (!plan && !related.length) return [];
     for (const product of related) grouped.add(product.id);
     return [{
@@ -98,7 +95,7 @@ export function distributionOptions(products: Product[]) {
   for (const product of products) {
     const id = productDomain(product.domain);
     if (!id || grouped.has(product.id) || apps.some(app => app.id === id)) continue;
-    const related = productsForDistribution(products, id);
+    const related = productsForDistribution(products, id, plans);
     const repos = related.flatMap(productRepositories);
     apps.push({ id, label: product.name, detail: id, image: product.icon, planned: false, keywords: repos.join(" "), repos,
       productIds: related.map(product => product.id) });
@@ -106,8 +103,8 @@ export function distributionOptions(products: Product[]) {
   return apps;
 }
 
-export function productPriorityOptions(products: Product[]) {
-  const apps = distributionOptions(products);
+export function productPriorityOptions(products: Product[], plans: Plans) {
+  const apps = distributionOptions(products, plans);
   const grouped = new Set(apps.flatMap(app => app.productIds));
   return [...apps, ...products.filter(product => !grouped.has(product.id)).map(product => ({
     id: `product:${product.id}`, label: product.name, detail: product.id, image: product.icon,
@@ -146,8 +143,8 @@ export function watchPriorityChanges(machine: string, refresh: () => void) {
   return () => { window.removeEventListener(eventName, changed); window.removeEventListener("storage", otherTab); };
 }
 
-export function productTargets<T extends { attention: Priority }>(products: Product[], logos: Map<string, T>, productAttention?: PriorityAtlas["productAttention"]) {
-  const choices = productPriorityOptions(products);
+export function productTargets<T extends { attention: Priority }>(products: Product[], logos: Map<string, T>, plans: Plans, productAttention?: PriorityAtlas["productAttention"]) {
+  const choices = productPriorityOptions(products, plans);
   const map = new Map<string, { option: typeof choices[number]; links: T[]; allFocused: boolean; inFocus: boolean }>();
   for (const option of choices) {
     const links = option.repos.flatMap(repo => logos.get(repo) ?? []);

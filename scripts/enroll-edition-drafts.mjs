@@ -1,14 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { portfolioDir } from "./portfolio-dir.mjs";
 
 const [root, films] = process.argv.slice(2);
 assert(root && films && existsSync(join(root, "studio.sqlite")), "Pass the local Instagram Studio directory and the edition films directory");
 assert(existsSync(new URL("../src/lib/instagram/store.ts", import.meta.url)), "Run enrollment in the local Instagram Studio checkout");
 const { openStudio, slot } = await import("../src/lib/instagram/store.ts");
 const { ingest, readClip } = await import("../src/lib/instagram/media.ts");
-const plans = JSON.parse(readFileSync("config/edition-campaigns.json", "utf8"));
-const rollout = JSON.parse(readFileSync("config/instagram-rollout.json", "utf8"));
+const plans = JSON.parse(readFileSync(join(portfolioDir(), "edition-campaigns.json"), "utf8"));
+const rollout = JSON.parse(readFileSync(join(portfolioDir(), "instagram-rollout.json"), "utf8"));
 const db = openStudio(root);
 try {
   for (const { domain, handle, audience, activation, items } of plans) {

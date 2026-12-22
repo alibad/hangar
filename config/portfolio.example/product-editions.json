@@ -1,0 +1,19 @@
+{
+  "shared-site": [
+    {
+      "id": "shared-site",
+      "name": "First Edition",
+      "domain": "first.example"
+    },
+    {
+      "id": "second-edition",
+      "name": "Second Edition",
+      "domain": "second.example"
+    },
+    {
+      "id": "third-edition",
+      "name": "Third Edition",
+      "domain": "third.example"
+    }
+  ]
+}

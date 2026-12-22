@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ChevronDown, Compass, FolderGit2, Search, Target } from "lucide-react";
-import starters from "../../../config/product-plan-starters.json";
 import { openProject } from "@/lib/project-nav";
-import { distributionPlans, priorityProjectsFor, productPriority, productPriorityOptions, type PriorityAtlas, type PriorityProject } from "@/lib/project-priorities";
+import { own, type DistributionPlan, type PlanStarter } from "@/lib/portfolio-data-shared";
+import { priorityProjectsFor, productPriority, productPriorityOptions, type PriorityAtlas, type PriorityProject } from "@/lib/project-priorities";
 import type { CampaignSummary } from "@/lib/distribution-campaign-shared";
 import type { DistributionRead } from "@/lib/product-distribution-shared";
 import type { ProductsResponse } from "@/lib/products-shared";
@@ -12,13 +12,10 @@ import { workspaceResponse } from "@/lib/workspace-response";
 import { AppMark, appAccent } from "./distribution-portfolio";
 import "./portfolio-plan.css";
 
-type Starter = { audience?: string; channel?: string; next: string; measure: string };
-const proposals: Record<string, Starter> = starters;
-const firstRun = ["stackquest.dev", "innerquest.app", "leela.quest"];
 type App = ReturnType<typeof productPriorityOptions>[number];
 type Entry = {
   app: App; projects: PriorityProject[]; priority: "focus" | "mixed";
-  campaign?: CampaignSummary; starter?: Starter; plan?: (typeof distributionPlans)[string];
+  campaign?: CampaignSummary; starter?: PlanStarter; plan?: DistributionPlan; recruiting: boolean; learners: boolean;
   purpose?: string | null; openFeedback: number | null; activity?: DistributionRead;
 };
 
@@ -26,9 +23,8 @@ const distributionUrl = (app: App, hasCampaign: boolean) =>
   `/?products=distribution&product=${encodeURIComponent(app.id)}${hasCampaign ? "&campaign=1" : ""}#products`;
 
 function PlanBody({ entry }: { entry: Entry }) {
-  const { app, projects, campaign, starter, plan, purpose, openFeedback, activity } = entry;
+  const { app, projects, campaign, starter, plan, purpose, openFeedback, activity, recruiting, learners } = entry;
   const hasDomain = !app.id.startsWith("product:");
-  const recruiting = app.id === "innerquest.app";
   const audience = (recruiting ? plan?.audience : campaign?.audience) ?? starter?.audience ?? plan?.audience ?? "Choose one person who has the problem this project addresses.";
   const channel = (recruiting ? starter?.channel : campaign?.channel) ?? starter?.channel ?? "One-to-one walkthrough";
   const next = starter?.next ?? plan?.experiment ?? (openFeedback && openFeedback > 0
@@ -50,7 +46,7 @@ function PlanBody({ entry }: { entry: Entry }) {
     </ul>
     <footer className="pp-actions">
       {entry.priority === "focus" && <a href={`/?products=distribution&view=instagram&product=${encodeURIComponent(app.id)}#products`}>Instagram <ArrowRight size={15} /></a>}
-      {recruiting || app.id === "systemdesigner.net" ? <a href={`/?products=distribution&product=${app.id}&view=results#products`}>{recruiting ? "Find and log testers" : "Review existing learner feedback"} <ArrowRight size={15} /></a>
+      {recruiting || learners ? <a href={`/?products=distribution&product=${app.id}&view=results#products`}>{recruiting ? "Find and log testers" : "Review existing learner feedback"} <ArrowRight size={15} /></a>
         : <a href={distributionUrl(app, !!campaign)}>{campaign ? "Open outreach draft" : "Open distribution workspace"} <ArrowRight size={15} /></a>}
       {!hasDomain && projects[0] && <button type="button" onClick={() => openProject(projects[0].id)}>Open map project <ArrowRight size={15} /></button>}
     </footer>
@@ -59,7 +55,7 @@ function PlanBody({ entry }: { entry: Entry }) {
 
 function titleStatus(entry: Entry, campaignsLoading: boolean) {
   if (entry.priority === "mixed") return "Mixed priorities";
-  if (entry.app.id === "innerquest.app") return "Research pilot";
+  if (entry.recruiting) return "Research pilot";
   if (entry.campaign) return entry.campaign.stage;
   if (campaignsLoading) return "Reading campaigns…";
   return entry.starter || entry.plan ? "Proposed experiment" : "Needs a brief";
@@ -86,7 +82,7 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
     const visible = atlas?.repos.filter(project => !project.hidden) ?? [];
     const active = visible.filter(project => project.attention === "focus");
     const allCampaigns = new Map(campaigns?.map(campaign => [campaign.host, campaign]));
-    const entries = productPriorityOptions(data.products).flatMap((app): Entry[] => {
+    const entries = productPriorityOptions(data.products, data.portfolio).flatMap((app): Entry[] => {
       const projects = priorityProjectsFor(app.repos, visible);
       const priority = productPriority(projects, atlas?.productAttention?.[app.id] ?? null);
       if (priority !== "focus" && priority !== "mixed") return [];
@@ -94,8 +90,9 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
       const feedback = new Map(related.flatMap(product => product.feedback.where.map(place => [`${place.repo}:${place.label ?? ""}`, place.open] as const)));
       return [{
         app, projects, priority, campaign: allCampaigns.get(app.id), activity: activity[app.id],
-        starter: Object.hasOwn(proposals, app.id) ? proposals[app.id] : undefined,
-        plan: Object.hasOwn(distributionPlans, app.id) ? distributionPlans[app.id] : undefined,
+        starter: own(data.portfolio.starters, app.id),
+        plan: own(data.portfolio.distribution, app.id),
+        recruiting: !!own(data.portfolio.outreach, app.id)?.pilot, learners: !!own(data.portfolio.outreach, app.id)?.feedback,
         purpose: projects.find(project => project.meaning?.purpose)?.meaning?.purpose ?? projects.find(project => project.description)?.description,
         openFeedback: data.sources.github.ok && feedback.size > 0 ? [...feedback.values()].reduce((sum, count) => sum + count, 0) : null,
       }];
@@ -104,8 +101,9 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
     return { entries, projectOnly: active.filter(project => !covered.has(project.id)).sort((a, b) => a.name.localeCompare(b.name)), projectCount: active.length };
   }, [data, atlas, campaigns, activity]);
 
-  const queue = firstRun.flatMap(id => entries.filter(entry => entry.app.id === id && entry.priority === "focus" &&
-    entry.campaign?.stage !== "Stopped"));
+  // In the order the starters are written, not the order the entries are sorted.
+  const queue = Object.entries(data.portfolio.starters).filter(([, starter]) => starter.first).flatMap(([id]) =>
+    entries.filter(entry => entry.app.id === id && entry.priority === "focus" && entry.campaign?.stage !== "Stopped"));
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (...values: (string | null | undefined)[]) => terms.every(term => values.join(" ").toLowerCase().includes(term));
   const shown = entries.filter(entry => matches(entry.app.label, entry.app.detail, entry.app.keywords, ...entry.app.repos) &&

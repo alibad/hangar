@@ -8,14 +8,10 @@ import {
   priorityProjectsFor,
   productPriorityOptions,
   productPriority,
-  distributionPlans,
   type PriorityAtlas,
 } from "@/lib/project-priorities";
-import catalog from "../../../config/instagram-brands.json";
-import rollout from "../../../config/instagram-rollout.json";
-import series from "../../../config/instagram-challenges.json";
-import pilots from "../../../config/instagram-pilot.json";
-import starters from "../../../config/product-plan-starters.json";
+import { readPortfolio } from "@/lib/portfolio-data";
+import { brandBriefs } from "@/lib/portfolio-data-shared";
 import {
   openStudio,
   signupQueue,
@@ -44,16 +40,12 @@ import { produce, ideas, ingest, readClip } from "./media";
 
 export const root = join(DATA_DIR, "instagram");
 type Db = ReturnType<typeof openStudio>;
-const brands: Record<string, string[]> = {
-  ...catalog,
-  ...Object.fromEntries(Object.entries(rollout).map(([id, entry]) => [id, entry.brief])),
-};
-const rolloutIds = new Map(Object.entries(rollout).map(([id, entry]) => [entry.product, id]));
-const challenges: Record<string, string[]> = series;
-const plans: Record<string, { audience?: string; measure: string }> = starters;
+const brands = () => brandBriefs(readPortfolio());
 const now = () => new Date().toISOString();
 
 async function focused() {
+  const portfolio = readPortfolio();
+  const rolloutIds = new Map(Object.entries(portfolio.rollout).map(([id, entry]) => [entry.product, id]));
   const [data, raw] = await Promise.all([
     productsReport(),
     fetch((await atlasBase()) + "/api/atlas", {
@@ -66,9 +58,9 @@ async function focused() {
   const atlas = (await islandStore.apply(await raw.json())) as unknown as PriorityAtlas;
   const visible = atlas.repos.filter((x) => !x.hidden),
     known = new Set<string>();
-  const listed = productPriorityOptions(data.products).map((a) => {
+  const listed = productPriorityOptions(data.products, portfolio).map((a) => {
     const rolloutId = a.productIds.map((id) => rolloutIds.get(id)).find((id) => id !== undefined);
-    return { ...a, id: rolloutId ?? libraryId(a.id), host: a.id, rolloutId };
+    return { ...a, id: rolloutId ?? libraryId(a.id, portfolio.accounts), host: a.id, rolloutId };
   });
   const apps = listed.flatMap(({ host, rolloutId, ...a }) => {
     const repos = priorityProjectsFor(a.repos, visible);
@@ -80,7 +72,7 @@ async function focused() {
   const image = (id: string) => {
     const same = listed.filter((a) => a.id === id);
     const product = [...rolloutIds].find(([, host]) => host === id)?.[0] ?? id.replace(/^product:/, "");
-    return brandMark(id) ?? same.find((a) => a.image)?.image
+    return brandMark(portfolio.marks, id) ?? same.find((a) => a.image)?.image
       ?? worldLogo(visible, [...same.flatMap((a) => a.repos), product]) ?? null;
   };
   return {
@@ -90,9 +82,10 @@ async function focused() {
   };
 }
 function initial(id: string, label: string): Brand {
-  const [name, bio, link] = brands[id] ?? [label, "", id.startsWith("product:") ? "" : "https://" + id];
+  const { distribution, starters, pilots } = readPortfolio();
+  const [name, bio, link] = brands()[id] ?? [label, "", id.startsWith("product:") ? "" : "https://" + id];
   const pilot = pilots.find((p) => p.name === name),
-    source = plans[id] ?? plans[link.split("/")[2]];
+    source = starters[id] ?? starters[link.split("/")[2]];
   return {
     id,
     name,
@@ -102,10 +95,10 @@ function initial(id: string, label: string): Brand {
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, "")
       .slice(0, 30),
-    audience: pilot?.for || distributionPlans[id]?.audience || source?.audience || "People exploring " + name,
+    audience: pilot?.for || distribution[id]?.audience || source?.audience || "People exploring " + name,
     goal:
       pilot?.goal ||
-      distributionPlans[id]?.activation ||
+      distribution[id]?.activation ||
       source?.measure ||
       "A visitor tries the main feature and shares what happened.",
     revision: 0,
@@ -113,9 +106,11 @@ function initial(id: string, label: string): Brand {
 }
 export async function state(db: Db): Promise<Studio> {
   const { apps: focusedApps, ungrouped, image } = await focused();
+  const { accounts } = readPortfolio();
+  const briefs = brands();
   // Explicit enrollment persists independently of World focus, grouping and catalog refreshes.
   const review = reviewProducts(db)?.map(row => {
-    const note = metaObservation(row.host, row.handle);
+    const note = metaObservation(accounts, row.host, row.handle);
     return note && row.delivery === "unverified" && row.hold?.includes("This personal profile needs professional setup")
       ? { ...row, hold: "20 Dec 2026 · " + note } : row;
   });
@@ -123,7 +118,7 @@ export async function state(db: Db): Promise<Studio> {
     ...focusedApps,
     ...(review ?? [])
       .filter((row) => !focusedApps.some((a) => a.id === row.host))
-      .map((row) => ({ id: row.host, label: brands[row.host]?.[0] ?? row.host, focused: false })),
+      .map((row) => ({ id: row.host, label: briefs[row.host]?.[0] ?? row.host, focused: false })),
   ];
   const profiles = db.brands(),
     active = new Set(apps.map((a) => a.id));
@@ -132,6 +127,7 @@ export async function state(db: Db): Promise<Studio> {
     .map((a) => ({ ...(profiles.find((x) => x.id === a.id) ?? initial(a.id, a.label)), image: image(a.id), focused: a.focused }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
+    profiles: accounts,
     review,
     setup: signupQueue(review ?? [], catalogBrands, db.get("signup-ledger")),
     brands: catalogBrands,
@@ -142,7 +138,7 @@ export async function state(db: Db): Promise<Studio> {
     destinations: Object.fromEntries(
       apps.flatMap(({ id }) => {
         const report = db.get<LinkReport>("destination:" + id);
-        return report && report.link === (profiles.find((x) => x.id === id)?.link ?? brands[id]?.[2])
+        return report && report.link === (profiles.find((x) => x.id === id)?.link ?? briefs[id]?.[2])
           ? [[id, report]]
           : [];
       }),
@@ -194,7 +190,7 @@ function ensureDisk() {
 }
 async function checkDestination(db: Db, b: Brand) {
   // Only fixed, reviewed product URLs can trigger server-side network requests.
-  if (brands[b.id]?.[2] !== b.link) return;
+  if (brands()[b.id]?.[2] !== b.link) return;
   const report = await inspectDestination(b.link);
   db.set("destination:" + b.id, report);
   return report;
@@ -321,8 +317,8 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
           db.all().some((p) => p.host === b.id)
         )
           continue;
-        const row = brands[b.id] ?? [];
-        week(b, row, challenges[b.id] ?? [], pilots).forEach((x, i) => db.seed(b.id, slot(i + 1), x));
+        const row = brands()[b.id] ?? [];
+        week(b, row, readPortfolio().challenges[b.id] ?? [], readPortfolio().pilots).forEach((x, i) => db.seed(b.id, slot(i + 1), x));
       }
     });
     return;

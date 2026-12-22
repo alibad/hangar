@@ -85,6 +85,7 @@ export type Story = {
   result?: string;
 };
 export type Studio = {
+  profiles?: import("../portfolio-data-shared").InstagramAccounts;
   setup?: ReturnType<typeof signupQueue>;
   review?: ReviewProduct[];
   destinations: Record<string, import("./destinations").LinkReport>;

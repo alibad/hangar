@@ -3,18 +3,15 @@ import assert from "node:assert/strict";
 import { accountRows, libraryId, metaObservation, worldLogo } from "../src/lib/instagram/portfolio.ts";
 
 test("library identities stay stable when public domains change", () => {
-  for (const [site, id] of [
-    ["humanquest.net", "product:humanquest"],
-    ["laws.humanquest.net", "eu.humanquest.net"],
-    ["move-quest-alibads-projects.vercel.app", "move-quest-nu.vercel.app"],
-    ["stackquest.dev", "stackquest.dev"],
-  ]) {
-    assert.equal(libraryId(site), id);
-    assert.equal(libraryId(id), id);
+  const accounts = { aliases: { "notes.example": "product:notes", "new.example": "old.example" } };
+  for (const [site, id] of [["notes.example", "product:notes"], ["new.example", "old.example"], ["same.example", "same.example"]]) {
+    assert.equal(libraryId(site, accounts), id);
+    assert.equal(libraryId(id, accounts), id);
   }
+  assert.equal(libraryId("notes.example"), "notes.example");
 });
 test("suggestions and ownership evidence alone cannot establish publishing access", () => {
-  const ids = ["new", "saved", "scribe-quest.com", "private", "broken", "browser", "api", "paused"];
+  const ids = ["new", "saved", "known", "private", "broken", "browser", "api", "paused"];
   const data = {
     brands: ids.map((id) => ({ id, handle: "suggestion", paused: id === "paused" })),
     destinations: {},
@@ -24,7 +21,7 @@ test("suggestions and ownership evidence alone cannot establish publishing acces
     ],
     setup: { entries: [{ host: "saved", handle: "owner" }] },
     review: [
-      { host: "scribe-quest.com", delivery: "unverified", handle: "scribe.quest", hold: "Check access" },
+      { host: "known", delivery: "unverified", handle: "known.handle", hold: "Check access" },
       { host: "private", hold: "Private screening", delivery: "none" },
       { host: "broken", handle: "broken", delivery: "browser" },
       { host: "browser", delivery: "browser", composer: "https://business.facebook.com/", handle: "works" },
@@ -38,7 +35,10 @@ test("suggestions and ownership evidence alone cannot establish publishing acces
   );
   assert.equal(rows[0].clips.length, 1);
   assert.equal(rows[0].handle, undefined);
-  assert.equal(metaObservation("scribe-quest.com", "another"), undefined);
+  const accounts = { observations: [{ host: "saved", handle: "owner", note: "Checked by hand" }] };
+  assert.equal(metaObservation(accounts, "saved", "owner"), "Checked by hand");
+  assert.equal(metaObservation(accounts, "saved", "another"), undefined);
+  assert.equal(metaObservation(undefined, "saved", "owner"), undefined);
 });
 test("World's logo is found by repository, in order, skipping projects that have none", () => {
   const repos = [

@@ -2,17 +2,20 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DATA_DIR } from "@/lib/db";
 import { fleetGuard } from "@/lib/fleet";
-import { initialReach, reachAssets, reachChannels, reachProviders, recruitmentSources, testerOutcomes, type ReachProvider } from "@/lib/distribution-reach-shared";
+import { readPortfolio } from "@/lib/portfolio-data";
+import { initialReach, reachChannels, reachProviders, testerOutcomes, type ReachProvider } from "@/lib/distribution-reach-shared";
 import { openReachStore, ReachError } from "@/lib/distribution-reach-store";
 import { syftenOpportunities, verifyReachProvider } from "@/lib/distribution-reach-providers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-function hostFor(request: Request) {
+function workspaceFor(request: Request) {
   const host = new URL(request.url).searchParams.get("host") ?? "";
-  if (host !== "scribe-quest.com" && host !== "innerquest.app") throw new ReachError("This product has no saved recruitment or channel workspace.");
-  return host;
+  const { outreach } = readPortfolio();
+  const plan = Object.hasOwn(outreach, host) ? outreach[host] : undefined;
+  if (!plan?.reach && !plan?.pilot) throw new ReachError("This product has no saved recruitment or channel workspace.");
+  return { host, plan };
 }
 function failed(error: unknown) {
   return reply({ error: error instanceof ReachError ? error.message : "Hangar could not complete this request. Your draft has not been sent." }, error instanceof ReachError ? error.status : 502);
@@ -21,29 +24,29 @@ export async function GET(request: Request) {
   const denied = fleetGuard(request); if (denied) return denied;
   let store;
   try {
-    const host = hostFor(request);
+    const { host, plan } = workspaceFor(request);
     store = openReachStore(join(DATA_DIR, "distribution-reach.sqlite"));
-    return reply(store.load(host, initialReach(host)));
+    return reply(store.load(host, initialReach(plan)));
   } catch (error) { return failed(error); } finally { store?.close(); }
 }
 export async function POST(request: Request) {
   const denied = fleetGuard(request); if (denied) return denied;
   let store: ReturnType<typeof openReachStore> | undefined;
   try {
-    const host = hostFor(request);
+    const { host, plan } = workspaceFor(request);
     const raw = await request.text();
     if (raw.length > 16000) throw new ReachError("This request is too large.", 413);
     const b = JSON.parse(raw);
     if (!b || typeof b !== "object" || Array.isArray(b)) throw new ReachError("Choose a reach action.");
     store = openReachStore(join(DATA_DIR, "distribution-reach.sqlite"));
-    if (host === "innerquest.app") {
+    if (plan.pilot) {
       if (!["add-volunteer", "record-outcome", "record-friction"].includes(b.action)) throw new ReachError("Choose a volunteer action.");
-      const state = store.load(host, initialReach(host));
+      const state = store.load(host, initialReach(plan));
       if (b.revision !== state.revision) throw new ReachError("This pilot changed. Reload before saving.", 409);
       const volunteers = state.volunteers ?? [];
       if (b.action === "add-volunteer") {
         const label = typeof b.label === "string" ? b.label.trim() : "";
-        const source = recruitmentSources.find(source => source.id === b.source);
+        const source = plan.pilot.sources.find(source => source.id === b.source);
         if (!label || label.length > 64 || /[@\r\n]/.test(label) || !source || b.optedIn !== true) {
           throw new ReachError("Enter a short name or alias, choose the source, and confirm they volunteered.");
         }
@@ -67,7 +70,7 @@ export async function POST(request: Request) {
     }
     // This route intentionally has no outbound publishing or messaging command.
     if (!["draft", "triage", "connect", "check", "select", "disconnect"].includes(b.action)) throw new ReachError("Publishing and sending are unavailable in this review workspace.", 403);
-    const state = store.load(host, initialReach(host));
+    const state = store.load(host, initialReach(plan));
     if (b.revision !== state.revision) throw new ReachError("This workspace changed. Reload before saving your edits.", 409);
     const now = new Date().toISOString();
     if (b.action === "draft" || b.action === "triage") {
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
         return reply(store.save(host, state, { ...state, skipped: [...state.skipped.filter(x => x !== source.id), ...(b.skipped ? [source.id] : [])] }));
       }
       if (!reachChannels.includes(b.channel) || typeof b.text !== "string" || !b.text.trim() || b.text.length > 8000) throw new ReachError("Choose a channel and write a draft of up to 8,000 characters.");
-      if (b.asset && (host !== "scribe-quest.com" || !reachAssets.some(x => x.id === b.asset))) throw new ReachError("Choose an available Scribe Quest demo.");
+      if (b.asset && !plan.reach?.assets.some(x => x.id === b.asset)) throw new ReachError("Choose one of this product’s demos.");
       return reply(store.save(host, state, { ...state, drafts: [...state.drafts.filter(x => !(x.sourceId === source.id && x.channel === b.channel)), { sourceId: source.id, channel: b.channel, text: b.text.trim(), asset: b.asset || "none", updatedAt: now }] }));
     }
     if (!reachProviders.includes(b.provider)) throw new ReachError("Choose a supported connection.");

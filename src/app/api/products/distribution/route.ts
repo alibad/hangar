@@ -1,5 +1,5 @@
-import config from "../../../../../config/product-distribution.json";
 import { fleetGuard } from "@/lib/fleet";
+import { readPortfolio } from "@/lib/portfolio-data";
 import { CLOUD_PLATFORM_SCOPE, googleToken } from "@/lib/products";
 import { summarizeActivity, type DistributionActivityConfig, type DistributionRead } from "@/lib/product-distribution-shared";
 
@@ -72,10 +72,10 @@ async function activity(source: DistributionActivityConfig, auth: GoogleAuth, no
 function readActivity(): Promise<Record<string, DistributionRead>> {
   const now = Date.now();
   if (inflight) return inflight;
-  const sources = Object.entries(config).flatMap(([host, entry]) => "firebaseActivity" in entry ? [{ host, source: entry.firebaseActivity }] : []);
+  const sources = Object.entries(readPortfolio().distribution).flatMap(([host, { firebaseActivity: source }]) => source ? [{ host, source }] : []);
   inflight = (async () => {
     let auth: ReturnType<typeof googleToken> | undefined;
-    const entries = await Promise.all(sources.map(async ({ host, source }: { host: string; source: DistributionActivityConfig }) => {
+    const entries = await Promise.all(sources.map(async ({ host, source }) => {
       const saved = cached.get(host);
       if (saved && saved.until > now) return [host, saved.read] as const;
       const unavailable = { checkedAt: new Date(now).toISOString(), metrics: null };

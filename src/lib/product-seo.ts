@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import config from "../../config/product-seo.json";
 import { DATA_DIR } from "@/lib/db";
 import { assertPublicUrl } from "@/lib/forge/sources";
+import { readPortfolio } from "@/lib/portfolio-data";
 import { googleToken, productsReport, SEARCH_CONSOLE_SCOPE } from "@/lib/products";
 import { inspectPage, isSitemap, sitemapLocations, type SeoDocument } from "./product-seo-checks";
 import type { SeoMetrics, SeoReport, SeoSite } from "./product-seo-shared";
@@ -128,7 +128,7 @@ async function buildReport(): Promise<SeoReport> {
   const [inventory, connection] = await Promise.allSettled([productsReport(), searchSession()]);
   const products = inventory.status === "fulfilled" ? inventory.value.products : [];
   const sites = new Map<string, SiteInput>();
-  for (const [host, entry] of Object.entries(config)) sites.set(siteKey(host), { host, ...entry });
+  for (const [host, entry] of Object.entries(readPortfolio().seo)) sites.set(siteKey(host), { host, ...entry });
   for (const product of products) {
     const hosts = new Set([product.domain, ...product.sites.map((site) => site.domain)]);
     for (const host of hosts) {

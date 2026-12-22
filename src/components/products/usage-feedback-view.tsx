@@ -1,12 +1,10 @@
 "use client";
 
 import { Activity, ArrowUpRight, MessageSquare, Radio } from "lucide-react";
-import coverage from "../../../config/product-monitoring.json";
+import type { Monitoring } from "@/lib/portfolio-data-shared";
 import type { DistributionRead } from "@/lib/product-distribution-shared";
 import { placeUrl, type FeedbackIssue, type FeedbackPlace, type SourceState } from "@/lib/products-shared";
 
-type Coverage = { admin: { label: string; url: string }; signals: string; feedback: string; feedbackRepos?: Record<string, string>; activity?: { labels: string[]; description: string } };
-const mapped: Record<string, Coverage> = coverage;
 const numbers = new Intl.NumberFormat();
 const utcDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const practiceLabels = [
@@ -24,12 +22,11 @@ function suggestedCheck(labels: string[]) {
   return "Identify the screen and what the person was trying to do. Link a related issue or record a concrete check before proposing a change.";
 }
 
-export function UsageFeedbackView({ host, activity, loading, unavailable, receiptsMapped, feedback, issues, github, analytics, activeUsers, propertyCount, onAnalytics }: {
+export function UsageFeedbackView({ monitoring: config, activity, loading, unavailable, receiptsMapped, feedback, issues, github, analytics, activeUsers, propertyCount, onAnalytics }: {
   activity?: DistributionRead; loading: boolean; unavailable: boolean; receiptsMapped: boolean;
-  host: string; feedback: FeedbackPlace[]; issues: FeedbackIssue[]; github: SourceState;
+  monitoring?: Monitoring; feedback: FeedbackPlace[]; issues: FeedbackIssue[]; github: SourceState;
   analytics: SourceState; activeUsers?: number | null; propertyCount: number; onAnalytics: () => void;
 }) {
-  const config = Object.hasOwn(mapped, host) ? mapped[host] : undefined;
   const metrics = activity?.metrics;
   const labels = config?.activity?.labels ?? practiceLabels;
   const open = issues.filter((issue) => issue.open).slice(0, 5);

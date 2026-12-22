@@ -7,7 +7,7 @@ description: Run and interpret Hangar's portfolio SEO checks. Use for a product'
 
 Run `node scripts/check-product-seo.mjs` from the Hangar checkout with local Hangar running. Use `--saved --json` to capture the previous assessment and `--json` to run a new one with page and keyword evidence. The same results are visible in **Products → SEO**.
 
-Use `config/product-seo.json` to add priority sites, landing paths, and search terms. Choose a branded term and a few phrases a potential user would actually search. Sites discovered by Products also get a homepage check. Add terms based on product positioning or observed Search Console queries.
+Use `product-seo.json` in the portfolio folder (`docs/portfolio-data.md`) to add priority sites, landing paths, and search terms. Choose a branded term and a few phrases a potential user would actually search. Sites discovered by Products also get a homepage check. Add terms based on product positioning or observed Search Console queries.
 
 - Treat page checks as technical observations on the served site. A pass does not prove Google indexed or ranked the page.
 - Use the report's completed Google Search Console window for clicks, impressions, CTR and average position. Distinguish unavailable data and queries with no returned rows. Use manual search only as a labeled spot check.

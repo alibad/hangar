@@ -29,10 +29,10 @@ test("invalid dates and missing item IDs never count, empty cohorts stay empty",
 import {appleTotals} from "./doit-apple.mjs";
 test("Apple counts only first downloads and product pages, no invented zeroes",()=>{
  const base="Date\tApp Apple Identifier\tCounts\tSource Type\t";
- const a=base+"Download Type\n2026-11-19\t6799705773\t2\tApp Store search\tFirst-time Download\n2026-12-16\t6799705773\t29\tApp Store search\tRedownload\n2026-12-17\t6799705773\t35\tApp Store search\tFirst-time Download";
- const b=base+"Event\tPage Type\n2026-12-15\t6799705773\t11\tApp Store search\tPage view\tProduct page\n2026-12-15\t6799705773\t20\tApp Store search\tPage view\tDeveloper page";
- const result=appleTotals([a,b],"2026-11-19","2026-12-16");
+ const a=base+"Download Type\n2026-11-19\t1234567890\t2\tApp Store search\tFirst-time Download\n2026-12-16\t1234567890\t29\tApp Store search\tRedownload\n2026-12-17\t1234567890\t35\tApp Store search\tFirst-time Download";
+ const b=base+"Event\tPage Type\n2026-12-15\t1234567890\t11\tApp Store search\tPage view\tProduct page\n2026-12-15\t1234567890\t20\tApp Store search\tPage view\tDeveloper page";
+ const result=appleTotals([a,b],"2026-11-19","2026-12-16","1234567890");
  assert.equal(result.first,2);assert.equal(result.searchFirst,2);
  assert.equal(result.views,11);assert.equal(result.impressions,null);
- assert.throws(()=>appleTotals([a.replace("6799705773","0000")],"2026-11-19","2026-12-16"));
+ assert.throws(()=>appleTotals([a.replace("1234567890","0000")],"2026-11-19","2026-12-16","1234567890"));
 });

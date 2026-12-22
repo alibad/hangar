@@ -5,9 +5,9 @@ import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-const appId = '6799705773';
+const appId = process.env.DOIT_APPLE_ID;
 const clean = s => s.trim().toLowerCase().replace(/\s+/g, ' ');
-export function appleTotals(files, startDate, endDate) {
+export function appleTotals(files, startDate, endDate, appId = process.env.DOIT_APPLE_ID) {
   const out = {appId, startDate, endDate, impressions:null, views:null, first:null, searchFirst:null};
   const add = (k,n) => {out[k]=(out[k]??0)+n;};
   for (const text of files) {

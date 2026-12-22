@@ -20,9 +20,8 @@ import { ANALYTICS_SCOPE, analyticsAccessToken } from "@/lib/products-analytics-
 import {
   buildProducts, orLast, type AnalyticsProperty, type ConfigProduct, type LastRead, type ProductsConfig, type RepoFeedback, type VercelDeployment, type VercelProject,
 } from "@/lib/products-build";
-import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ProductsResponse, type ReleaseState, type SourceState } from "@/lib/products-shared";
-import groups from "../../config/product-groups.json";
-import editions from "../../config/product-editions.json";
+import { PRODUCTS_SCHEMA, WEEK_MS, type FeedbackIssue, type ProductsReport, type ReleaseState, type SourceState } from "@/lib/products-shared";
+import { readPortfolio } from "@/lib/portfolio-data";
 
 const CONFIG_FILE = process.env.HANGAR_PRODUCTS_CONFIG || path.join(process.cwd(), "config", "products.local.json");
 const CACHE_FILE = path.join(DATA_DIR, "products.json");
@@ -40,6 +39,7 @@ const firstLine = (v: unknown) => (isString(v) ? v.split(/\r?\n/)[0].trim().slic
 // ── configuration ──────────────────────────────────────────────────────────
 
 export function productsConfig(): ProductsConfig & { configured: boolean } {
+  const { editions, groups } = readPortfolio();
   let raw: Json = {};
   let configured = false;
   try {
@@ -489,7 +489,7 @@ function cached(): ProductsReport | null {
  * (or force) comes back at once marked refreshing while a new one is built; the page asks again until it is done.
  * `wait` waits for the new one instead (the MCP tool).
  */
-export async function productsReport({ force = false, wait = false } = {}): Promise<ProductsResponse> {
+export async function productsReport({ force = false, wait = false } = {}): Promise<ProductsReport & { refreshing: boolean; stale: boolean }> {
   const last = cached();
   const fresh = !!last && Date.now() - Date.parse(last.generatedAt) < (last.sources.vercel.ok && last.sources.github.ok ? FRESH_MS : RETRY_MS);
   if (last && fresh && !force) return { ...last, refreshing: !!inflight, stale: false };

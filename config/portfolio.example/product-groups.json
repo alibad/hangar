@@ -1,0 +1,19 @@
+[
+  {
+    "id": "notes-site",
+    "name": "Example Notes",
+    "domain": "notes.example",
+    "members": [
+      "notes-site",
+      "notes-catalog",
+      "notes-ios",
+      "notes-android"
+    ],
+    "repos": [
+      "me/notes-site",
+      "me/notes-catalog",
+      "me/notes-ios",
+      "me/notes-android"
+    ]
+  }
+]

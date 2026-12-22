@@ -4,16 +4,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardList, Camera, ChartColumn, Megaphone, Activity, ArrowRight, ArrowUpRight, Check, Copy, Globe2, MessageSquare, Radio, Rocket, Settings2, Target, Users, ListChecks } from "lucide-react";
 import { AppMark, appAccent, DistributionPortfolio } from "./distribution-portfolio";
 import { campaignLink, type DistributionRead } from "@/lib/product-distribution-shared";
-import { distributionPlans as plans, productsForDistribution, productDomain as keyOf, productPriority, type Priority, type PriorityAtlas } from "@/lib/project-priorities";
+import { own } from "@/lib/portfolio-data-shared";
+import { productsForDistribution, productDomain as keyOf, productPriority, type Priority, type PriorityAtlas } from "@/lib/project-priorities";
 import { placeUrl, type ProductsResponse } from "@/lib/products-shared";
 import type { SeoReport } from "@/lib/product-seo-shared";
 import CampaignWorkspace from "./campaign-workspace";
 import { BufferHandoff } from "./buffer-handoff";
 import { UsageFeedbackView } from "./usage-feedback-view";
 import { ReachWorkspace } from "./reach-workspace";
-import { InnerQuestPilot } from "./inner-quest-pilot";
-import { ProductEvents, ProductUsers, SystemDesignerReach } from "./operations-view";
-import { operationsApps, type ProductOperations } from "@/lib/product-operations-shared";
+import { ResearchPilot } from "./research-pilot";
+import { LearnerFeedbackView, ProductEvents, ProductUsers } from "./operations-view";
+import type { ProductOperations } from "@/lib/product-operations-shared";
 import { distributionPortfolio, ChannelBrief, PilotResults, PreparationView, usePreparation } from "./distribution-brief";
 import { DoitFunnel } from "./doit-funnel";
 import { DistributionResults } from "./distribution-results";
@@ -106,12 +107,15 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
 export default function ProductDistributionView({ data, priorities, productAttention, onAnalytics }: {
   data: ProductsResponse; priorities: ReadonlyMap<string, { attention: Priority }>; productAttention?: PriorityAtlas["productAttention"]; onAnalytics: () => void;
 }) {
+  const { portfolio } = data;
   const [host, setHost] = useState(() => {
+    const apps = distributionPortfolio(data.products, portfolio);
+    const first = apps[0]?.id ?? "";
     const product = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("product");
     if (product && new URLSearchParams(window.location.search).get("view") === "instagram") return product;
-    if (!product) return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "instagram" ? "systemdesigner.net" : "stackquest.dev";
-    return distributionPortfolio(data.products).find(option => option.id === product ||
-      productsForDistribution(data.products, option.id).some(item => item.sites.some(site => keyOf(site.domain) === product)))?.id ?? "stackquest.dev";
+    if (!product) return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "instagram" ? Object.keys(portfolio.brands)[0] ?? first : first;
+    return apps.find(option => option.id === product ||
+      productsForDistribution(data.products, option.id, portfolio).some(item => item.sites.some(site => keyOf(site.domain) === product)))?.id ?? first;
   });
   const [view, updateView] = useState<View>(() => {
     if (typeof window === "undefined") return "preparation";
@@ -121,7 +125,7 @@ export default function ProductDistributionView({ data, priorities, productAtten
     return value && Object.hasOwn(views, value) ? value as View : "preparation";
   });
   const section = sections.find(item => (item.pages as View[]).includes(view))!;
-  const prep = usePreparation(host);
+  const prep = usePreparation(host, portfolio);
   const { brief } = prep;
   const [studioKey, resetStudio] = useState(0);
   const [openCampaign] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("campaign") === "1");
@@ -131,7 +135,8 @@ export default function ProductDistributionView({ data, priorities, productAtten
   const [loadingActivity, setLoadingActivity] = useState(true);
   const [operations, setOperations] = useState<{ host: string; data?: ProductOperations; error?: string }>();
   const [operationsRetry, retryOperations] = useState(0);
-  const operationsApp = Object.hasOwn(operationsApps, host) ? operationsApps[host] : undefined;
+  const operationsApp = own(portfolio.operations, host);
+  const outreach = own(portfolio.outreach, host);
   const readingOperations = Boolean((operationsApp && view === "users") || (operationsApp?.events && view === "events"));
   const currentOperations = operations?.host === host ? operations : undefined;
   useEffect(() => {
@@ -154,11 +159,11 @@ export default function ProductDistributionView({ data, priorities, productAtten
     if (openCampaign) campaignTarget.current?.scrollIntoView({ block: "start" });
   }, [openCampaign]);
 
-  const listed = distributionPortfolio(data.products).map(app => ({ ...app,
+  const listed = distributionPortfolio(data.products, portfolio).map(app => ({ ...app,
     priority: productPriority(app.repos.flatMap(repo => priorities.get(repo) ?? []), productAttention?.[app.id] ?? null) }));
-  const plan = Object.hasOwn(plans, host) ? plans[host] : undefined;
-  const hasDomain = !host.startsWith("product:");
-  const related = hasDomain ? productsForDistribution(data.products, host) : data.products.filter(item => "product:" + item.id === host);
+  const plan = own(portfolio.distribution, host);
+  const hasDomain = !!host && !host.startsWith("product:");
+  const related = hasDomain ? productsForDistribution(data.products, host, portfolio) : data.products.filter(item => "product:" + item.id === host);
   const primary = related.find((product) => keyOf(product.domain) === host) ?? related[0];
   const feedback = [...new Map(related.flatMap((product) => product.feedback.where).map((place) => [`${place.repo}:${place.label ?? ""}`, place])).values()];
   const inspected = seo?.sites.find((site) => keyOf(site.host) === host);
@@ -222,7 +227,7 @@ export default function ProductDistributionView({ data, priorities, productAtten
       {view === "overview" && <ChannelBrief key={host} brief={brief} />}
       {view === "instagram" && <InstagramStudio key={studioKey} host={host} onPick={pick} />}
       {view === "seo" && <ProductSeoView host={host} onReport={setSeo} />}
-      {host === "doit.quest" && (view === "measurement" || view === "results") && <DoitFunnel />}
+      {host === portfolio.funnelHost && (view === "measurement" || view === "results") && <DoitFunnel />}
       {view === "measurement" && <>
         <PilotResults key={host} prep={prep} />
         <DistributionResults key={"results:" + host} host={host} hasDomain={hasDomain} seo={seo} activity={eventRead}
@@ -231,9 +236,9 @@ export default function ProductDistributionView({ data, priorities, productAtten
       </>}
       {view === "overview" && <p className="db-caption">Choose direct outreach, email, community, WhatsApp, Facebook, blog or paid ads in a new campaign. Track search in SEO and build tagged links in Tools. Drafts stay private until reviewed.</p>}
       {view === "overview" && <div className="dp-overview">
-        {host === "innerquest.app" && <InnerQuestPilot summary onOpen={() => setView("results")} />}
-        {host === "scribe-quest.com" && <ReachWorkspace key={`reach-overview:${host}`} host={host} landing={landing} mode="overview" onReach={() => setView("results")} onTools={() => setView("tools")} />}
-        <div ref={campaignTarget}>{host === "scribe-quest.com" || host === "innerquest.app"
+        {outreach?.pilot && <ResearchPilot host={host} name={app.label} pilot={outreach.pilot} summary onOpen={() => setView("results")} />}
+        {outreach?.reach && <ReachWorkspace reach={outreach.reach} key={`reach-overview:${host}`} host={host} landing={landing} mode="overview" onReach={() => setView("results")} onTools={() => setView("tools")} />}
+        <div ref={campaignTarget}>{outreach?.reach || outreach?.pilot
           ? <details className="rw-previous" open={openCampaign || undefined}><summary>Saved outreach drafts</summary>{campaigns}</details>
           : campaigns}</div>
         <AppSignals activity={eventRead} loading={loadingActivity} hasFeedback={data.sources.github.ok && feedback.length > 0}
@@ -245,10 +250,10 @@ export default function ProductDistributionView({ data, priorities, productAtten
         </section>}
       </div>}
     {view === "results" && <>
-    {host === "innerquest.app" && <InnerQuestPilot />}
-    {host === "systemdesigner.net" && <SystemDesignerReach />}
-    {host === "scribe-quest.com" && <ReachWorkspace key={`reach:${host}`} host={host} landing={landing} mode="reach" onTools={() => setView("tools")} />}
-    <details className="rw-public-path" open={!["scribe-quest.com", "innerquest.app", "systemdesigner.net"].includes(host) || undefined}><summary>Website, installs and return path</summary>
+    {outreach?.pilot && <ResearchPilot host={host} name={app.label} pilot={outreach.pilot} />}
+    {outreach?.feedback && <LearnerFeedbackView feedback={outreach.feedback} />}
+    {outreach?.reach && <ReachWorkspace reach={outreach.reach} key={`reach:${host}`} host={host} landing={landing} mode="reach" onTools={() => setView("tools")} />}
+    <details className="rw-public-path" open={!outreach || undefined}><summary>Website, installs and return path</summary>
     <ol className="pr-distribution-path" aria-label="Distribution stages">
       <Step title="Discover">
         {hasDomain ? <a href={landing} target="_blank" rel="noreferrer">Landing page <ArrowUpRight size={12} /></a> : <p>Website not mapped</p>}
@@ -285,14 +290,14 @@ export default function ProductDistributionView({ data, priorities, productAtten
     {view === "events" && <ProductEvents admin={operationsApp?.events} data={currentOperations?.data} summary={eventRead}
       loading={readingOperations && !currentOperations || !operationsApp?.events && loadingActivity}
       error={operationsApp?.events ? currentOperations?.error : undefined} retry={() => retryOperations(n => n + 1)} />}
-    {view === "usage" && <UsageFeedbackView host={host} activity={eventRead} loading={loadingActivity} receiptsMapped={receiptsMapped}
+    {view === "usage" && <UsageFeedbackView monitoring={own(portfolio.monitoring, host)} activity={eventRead} loading={loadingActivity} receiptsMapped={receiptsMapped}
       unavailable={!loadingActivity && activity === null} activeUsers={activeUsers} feedback={feedback}
       issues={[...new Map(related.flatMap((product) => product.feedback.latest).map((issue) => [`${issue.repo}#${issue.number}`, issue])).values()]
         .sort((a, b) => b.at.localeCompare(a.at))}
       github={data.sources.github} analytics={data.sources.analytics} onAnalytics={onAnalytics}
       propertyCount={new Set(related.flatMap((product) => product.usage.properties.map((property) => property.id))).size} />}
     {view === "tools" && <>
-      {host === "scribe-quest.com" && <ReachWorkspace key={`reach-tools:${host}`} host={host} landing={landing} mode="tools" />}
+      {outreach?.reach && <ReachWorkspace reach={outreach.reach} key={`reach-tools:${host}`} host={host} landing={landing} mode="tools" />}
       <div className="pr-distribution-tools">
         <BufferHandoff />
         <Tool name="PostHog" description="See where people drop off between opening the app and completing their first useful action." href="https://posthog.com/docs/product-analytics/funnels" action="See how funnels work" />

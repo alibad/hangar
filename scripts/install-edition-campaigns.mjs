@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
+import { portfolioDir } from "./portfolio-dir.mjs";
 
-const config = join(process.cwd(), "config");
+const config = portfolioDir();
 const read = file => JSON.parse(readFileSync(join(config, file + ".json"), "utf8"));
 const editions = read("product-editions")["chess-of-the-gnostics"];
 const plans = read("edition-campaigns");

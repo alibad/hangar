@@ -1,6 +1,6 @@
 # Instagram studio
 
-Open [Products → Instagram](http://127.0.0.1:8003/?products=instagram#products) in the local Hangar console. The product picker follows Portfolio plan and World and also includes the products explicitly enrolled in the Instagram rollout in `config/instagram-rollout.json`. Rollout enrollment leaves World priorities alone. A website and an app in one product group share one calendar. A focused repository without a product entry appears at the bottom for review. It does not automatically get a public identity.
+Open [Products → Instagram](http://127.0.0.1:8003/?products=instagram#products) in the local Hangar console. The product picker follows Portfolio plan and World and also includes the products explicitly enrolled in the Instagram rollout in `instagram-rollout.json` in the portfolio folder (`docs/portfolio-data.md`). Rollout enrollment leaves World priorities alone. A website and an app in one product group share one calendar. A focused repository without a product entry appears at the bottom for review. It does not automatically get a public identity.
 
 ## A week of work
 
@@ -31,7 +31,7 @@ Use `node scripts/instagram-queue.mjs` with the arguments below. Values such as 
 
 The private SQLite store and content-addressed MP4s live in the instagram directory under Hangar’s data folder. Never publish that directory. The daily LaunchAgent is separate from the Codex task that consumes approved releases.
 
-The console needs Node 22+, FFmpeg and FFprobe. Draft writing uses ~/LocalAI/bin/local-ai. Narration uses the saved studio_speech.py profile and never falls back to a preset. Product positioning and starter scripts live in config/instagram-brands.json, instagram-pilot.json and instagram-challenges.json. Add a profile for a newly focused app with no brief.
+The console needs Node 22+, FFmpeg and FFprobe. Draft writing uses ~/LocalAI/bin/local-ai. Narration uses the saved studio_speech.py profile and never falls back to a preset. Product positioning and starter scripts live in instagram-brands.json in the portfolio folder, instagram-pilot.json and instagram-challenges.json. Add a profile for a newly focused app with no brief.
 
 On a Mac with the local console running on port 8003, install once with scripts/install-instagram-daily.sh. The user LaunchAgent com.hangar.instagram runs at 06:15 Mac local time while logged in. It checks recent receipts, maintains the next seven Dubai dates, and renders private drafts. It cannot approve, upload or schedule. Production pauses below 1.5 GB free. Old media is retained. Check the studio footer and var/instagram-daily.log. To pause the job, run launchctl bootout gui/$(id -u)/com.hangar.instagram. To resume, bootstrap the installed plist in ~/Library/LaunchAgents.
 

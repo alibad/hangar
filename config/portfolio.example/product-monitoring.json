@@ -1,0 +1,10 @@
+{
+  "notes.example": {
+    "admin": {
+      "label": "Open the admin page",
+      "url": "https://notes.example/admin"
+    },
+    "signals": "The admin page lists signups.",
+    "feedback": "Reports go to GitHub."
+  }
+}

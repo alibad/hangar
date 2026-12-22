@@ -206,7 +206,8 @@ Open **Products → SEO** to check public landing pages and see Google Search
 performance where it is connected. Run the same assessment locally with
 `node scripts/check-product-seo.mjs`. Use `--saved` to read the last result and
 `--json` for page and keyword detail. Hangar checks discovered product domains
-and the additional pages and keywords in [`config/product-seo.json`](config/product-seo.json).
+and the additional pages and keywords in `product-seo.json` in your
+[portfolio folder](docs/portfolio-data.md).
 
 Google Search Console requires the Search Console API, access to the matching
 verified properties and gcloud Application Default Credentials with
@@ -232,7 +233,7 @@ The **Overview** pairs this week's next action with available usage and feedback
 Find search traffic and public store and web links under **Reach**. Use
 **Usage & feedback** for app activity, recent issues and links to existing product
 admin consoles. Hangar uses portfolio and SEO reports, with launch plans and platform links in
-[`config/product-distribution.json`](config/product-distribution.json). Stack
+`product-distribution.json` in your [portfolio folder](docs/portfolio-data.md). Stack
 Quest has a read-only 28-day activity source. Hangar shows cohort-level counts
 from observed events without returning account identifiers to the browser.
 The **This week** view saves drafts, reviewed copy, outreach history, replies and
