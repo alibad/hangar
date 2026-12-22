@@ -16,7 +16,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import apps, changes, gitops, launch, local, logos, model, scan as scanner
-from . import config
+from . import config, fingerprint
+
+try:
+    CODE = fingerprint.code()  # the code this process runs; Hangar restarts an idle engine when the checkout differs
+except OSError:
+    CODE = None
+
+
+def busy():
+    """A coding job is running or stopping: stopping the engine now would leave it unobserved."""
+    from . import work
+    return any(job.get("state") in ("running", "stopping") for job in work.snapshot()["jobs"])
 
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
          ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
@@ -201,7 +212,7 @@ def make_handler(state, port):
                 return self._logo((parse_qs(url.query).get("repo") or [""])[0])
             if path == "/api/status":
                 return self._send(200, {"protocol": "hangar-engine-v1", "scanning": state.scanning, "progress": state.progress, "error": state.error,
-                                        "generatedAt": (state.doc or {}).get("generatedAt")})
+                                        "generatedAt": (state.doc or {}).get("generatedAt"), "code": CODE, "busy": busy()})
             return self._static(path)
 
         def do_POST(self):
@@ -220,6 +231,16 @@ def make_handler(state, port):
             except ValueError:
                 return self._send(400, {"error": "bad json"})
             path = urlparse(self.path).path
+            if path == "/api/shutdown":
+                # Hangar asks this when the engine runs older code than the checkout. Never while a job runs.
+                if busy():
+                    return self._send(409, {"error": "A coding job is running."})
+                self._send(200, {"stopping": True})
+                def stop():
+                    self.server.shutdown()
+                    os._exit(0)
+                threading.Thread(target=stop, daemon=True).start()
+                return None
             if path == "/api/workspace":
                 from . import workspace
                 try:

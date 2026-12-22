@@ -12,6 +12,13 @@ on loopback port 7789 automatically. `node scripts/start-engine.mjs` starts it
 explicitly. Set `HANGAR_ENGINE_PYTHON` to a Python executable if needed;
 `HANGAR_ENGINE_PORT` changes the engine port.
 
+The engine keeps running when Hangar restarts. After an update, Hangar notices that
+the engine's Python files in the checkout differ from the code the running engine
+reports in `/api/status`, asks it to stop (`POST /api/shutdown`, loopback only) and
+starts a fresh one. It waits while a coding job is running, so no job is left
+unobserved. An engine from before 22 December 2026 cannot be asked to stop: stop
+its `engine/main.py serve` process once by hand, or restart the computer.
+
 The first scan discovers common code folders under your home directory. Review
 `var/engine/roots.json` to choose roots, canonical root IDs, scan depth and GitHub
 owners. Run `python engine/main.py scan --local` for local-only discovery, or
