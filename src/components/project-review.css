@@ -3,3 +3,10 @@
 .project-review header>button{align-self:flex-start;width:40px;height:40px;padding:8px!important;display:grid;place-items:center}
 .pr-category-filter{display:flex;gap:6px;flex-wrap:wrap;max-height:115px;overflow:auto;padding:12px 1px;flex-shrink:0}.pr-category-filter button[aria-pressed=true]{background:var(--accent);outline:1px solid var(--ring)}.pr-category-filter small{color:var(--muted-foreground)}.pr-relevance{padding-bottom:14px;border-bottom:1px solid var(--border);display:grid;gap:7px}.pr-relevance button{display:flex;align-items:center;gap:8px;text-align:start}.pr-destination{flex-shrink:0}.pr-scopes{flex-wrap:wrap}.pr-preview{overflow-wrap:anywhere}.project-review button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .pr-destination>*{flex-shrink:0}
+
+.pr-repo-path{display:block;overflow-wrap:anywhere}
+.pr-evidence{display:grid;gap:3px;margin:4px 0}
+.pr-evidence strong{font-size:11px;color:var(--foreground)}
+.pr-confirmation{display:grid;gap:6px;padding:12px;border:1px solid var(--ring);border-radius:12px;background:var(--accent)}
+.pr-confirmation ul{display:grid;gap:8px;max-height:26dvh;overflow:auto;margin:0 0 6px;padding-inline-start:16px;font-size:12px;overflow-wrap:anywhere}
+.project-review .pr-review-message{padding:10px;border:1px solid var(--border);border-radius:8px;color:var(--foreground)}

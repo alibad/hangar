@@ -79,7 +79,6 @@ export function normalizeFocus(raw: unknown): FocusData {
     if (!g || typeof g !== "object") continue;
     const { id, product: of, text: words, done } = g as Record<string, unknown>;
     if (typeof id !== "string" || !GOAL_ID.test(id) || typeof of !== "string" || !PRODUCT_ID.test(of) || typeof words !== "string" || !words.trim()) continue;
-    if (data.goals.filter(x => x.product === of).length >= MAX_GOALS) continue;
     data.goals.push({ id, product: of, text: words.trim().slice(0, MAX_TEXT), done: done === true });
   }
   if (weeks && typeof weeks === "object") for (const [of, byWeek] of Object.entries(weeks)) {
