@@ -302,8 +302,8 @@ Uncategorized; age, forks and local-only provenance do not imply irrelevance.
 Existing purpose categories and name-based suggestions stay available for review.
 Select projects, choose
 or create a destination, inspect the preview and Apply category. Keep categories
-marks reviewed without moving anything. Manage islands can hide/restore a whole
-island; this never deletes files, sessions or plan links. Individually hidden
+marks reviewed without moving anything. Manage islands renames islands, moves
+projects between them, and can take a whole island off the map and put it back; this never deletes files, sessions or plan links. Individually hidden
 projects remain hidden when the island is restored.
 
 Project panes include Architecture and Timeline. Architecture shows an

@@ -1,0 +1,120 @@
+/* Shape your islands: every island on the left, the open one on the right. The dialog sits in .connected-workspace, so
+   its tokens and button reset apply; the .island-manager prefix outranks that reset where a control differs. */
+.island-manager{margin:auto;padding:0;width:min(1000px,calc(100vw - 32px));height:min(780px,calc(100dvh - 32px));max-width:none;max-height:none;overflow:hidden;border:1px solid var(--cw-line);border-radius:18px;background:var(--color-gray-950);color:var(--cw-ink);font:inherit;font-size:13px;box-shadow:0 24px 100px #0005}
+.dark .island-manager{color-scheme:dark}
+.island-manager::backdrop{background:#080e20a8;backdrop-filter:blur(5px)}
+.im-frame{position:relative;display:flex;flex-direction:column;height:100%}
+.im-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 16px 16px 22px;border-bottom:1px solid var(--cw-line)}
+.im-header h2{font-size:18px;font-weight:650;letter-spacing:-.015em;line-height:1.3}
+.im-header p{margin-top:2px;font-size:12px;color:var(--cw-muted)}
+.im-start{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+
+.island-manager .im-button{gap:7px;min-height:34px;padding:6px 13px;border:1px solid var(--cw-line);border-radius:9px;background:transparent;color:var(--cw-ink);font-size:12.5px;font-weight:550;white-space:nowrap;flex-shrink:0}
+.island-manager .im-button:hover:not(:disabled){background:var(--cw-panel);color:var(--cw-ink);border-color:color-mix(in oklab,var(--cw-line) 60%,var(--cw-muted))}
+.island-manager .im-button.is-primary,.island-manager .im-button.is-primary:hover:not(:disabled){border-color:transparent;background:var(--hangar-primary-fill);color:var(--hangar-on-primary)}
+.island-manager .im-button.is-primary:hover:not(:disabled){filter:brightness(1.08)}
+.island-manager .im-button.is-quiet{border-color:transparent;color:var(--cw-muted)}
+.island-manager .im-icon{width:36px;color:var(--cw-muted)}
+.island-manager .im-icon:hover:not(:disabled){background:var(--cw-panel);color:var(--cw-ink)}
+.island-manager :is(button,input):focus-visible{outline:2px solid var(--hangar-primary);outline-offset:1px}
+.island-manager input:not([type=checkbox]){width:100%;min-width:0;height:36px;padding:0 11px;border:1px solid var(--cw-line);border-radius:9px;background:var(--color-gray-950);color:var(--cw-ink);font:inherit}
+.island-manager input[aria-invalid=true]{border-color:var(--destructive)}
+.island-manager input[type=checkbox]{width:16px;height:16px;margin:0;flex-shrink:0;accent-color:var(--hangar-primary-fill);cursor:pointer}
+.im-search{position:relative;display:block}
+.im-search>svg{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);color:var(--cw-muted);pointer-events:none}
+.island-manager .im-search input:not([type=checkbox]){padding-inline-start:33px}
+.im-problem,.im-title .im-problem{color:color-mix(in oklab,var(--destructive) 78%,var(--cw-ink));font-size:12px;line-height:1.5}
+.im-none{padding:14px 10px;color:var(--cw-muted);line-height:1.6;overflow-wrap:anywhere}
+
+.im-body{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr)}
+.im-rail{display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid var(--cw-line);background:color-mix(in oklab,var(--cw-panel) 55%,transparent)}
+.im-rail>.im-search{margin:14px 12px 8px}
+.im-rail nav{flex:1;min-height:0;overflow:auto;padding:2px 12px 12px;scroll-padding-block:10px;scrollbar-width:thin}
+.im-rail h3{margin:16px 10px 6px;font-size:11.5px;font-weight:600;color:var(--cw-muted)}
+.island-manager .im-island{display:flex;justify-content:flex-start;gap:9px;width:100%;min-height:36px;padding:6px 10px;border-radius:10px;text-align:start;font-size:13px;color:var(--cw-ink)}
+.im-island>svg{flex-shrink:0;color:var(--cw-muted)}
+.im-island>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-island>small{font-size:12px;font-variant-numeric:tabular-nums;color:var(--cw-muted)}
+.island-manager .im-island:hover:not(:disabled){background:color-mix(in oklab,var(--cw-ink) 6%,transparent);color:var(--cw-ink)}
+.island-manager .im-island[aria-current=true]{background:var(--hangar-primary-soft);font-weight:600}
+.im-found small{display:block;margin-top:1px;font-size:11.5px;font-weight:400;color:var(--cw-muted);overflow:hidden;text-overflow:ellipsis}
+.is-receiving .im-island *{pointer-events:none}
+.island-manager .im-island.is-over{background:var(--hangar-primary-soft);box-shadow:inset 0 0 0 2px var(--hangar-primary)}
+.island-manager .im-new{justify-content:flex-start;margin:0;padding:0 22px;min-height:52px;border-top:1px solid var(--cw-line);border-radius:0;font-size:13px;font-weight:550;color:var(--hangar-primary)}
+.island-manager .im-new:hover:not(:disabled){background:var(--cw-panel);color:var(--hangar-primary)}
+.island-manager .im-new:focus-visible{outline-offset:-3px}
+.im-create{display:grid;gap:8px;padding:14px 12px 12px;border-top:1px solid var(--cw-line)}
+.im-create label{font-weight:600}
+.im-create>div{display:flex;justify-content:flex-end;gap:8px}
+
+.im-detail{display:flex;flex-direction:column;min-width:0;min-height:0}
+.im-title{padding:18px 22px 16px}
+.im-heading,.im-rename{display:flex;align-items:center;gap:8px;min-height:36px}
+.im-heading h3{flex:1;min-width:0;font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.3;overflow-wrap:anywhere}
+.island-manager .im-rename input:not([type=checkbox]){flex:1;margin-inline-start:-11px;font-size:17px;font-weight:600}
+.im-title p{margin-top:5px;font-size:12.5px;line-height:1.55;color:var(--cw-muted)}
+.island-manager .im-back{display:none;margin:-4px 0 8px -8px;padding:4px 8px;font-size:13px;color:var(--hangar-primary)}
+.im-tools{display:flex;align-items:center;gap:12px;min-height:53px;padding:8px 22px;border-block:1px solid var(--cw-line)}
+.im-tools strong{font-weight:600;white-space:nowrap}
+.im-tools .im-search{flex:1;min-width:0}
+.im-tools .im-add{margin-inline-start:auto}
+.im-all{display:flex;align-items:center;gap:12px;padding-block:8px;color:var(--cw-muted);white-space:nowrap;cursor:pointer}
+.im-projects{flex:1;min-height:0;overflow:auto;padding:8px 12px 16px;scrollbar-width:thin}
+.im-project{display:flex;align-items:center;gap:12px;min-height:50px;padding:7px 10px;border-radius:10px;cursor:pointer}
+.im-project+.im-project{margin-top:2px}
+.im-project:hover{background:var(--cw-panel)}
+.im-project.is-chosen{background:var(--hangar-primary-soft)}
+.im-name{flex:1;min-width:0}
+.im-name b,.im-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-name b{font-size:13px;font-weight:600}
+.im-name small{margin-top:2px;font-size:12px;color:var(--cw-muted)}
+.im-chip{flex-shrink:0;padding:3px 8px;border-radius:999px;background:var(--cw-panel);font-size:11px;color:var(--cw-muted)}
+.im-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100%;padding:24px;text-align:center;color:var(--cw-muted)}
+.im-actions{display:flex;align-items:center;gap:8px;padding:11px 22px;border-top:1px solid var(--cw-line)}
+.im-actions>span{flex:1;min-width:0;font-weight:600}
+.im-spin{animation:im-spin 1s linear infinite}
+@keyframes im-spin{to{transform:rotate(360deg)}}
+
+.im-positioner{z-index:2}
+.im-popup{display:flex;flex-direction:column;width:290px;max-width:calc(100vw - 24px);max-height:min(400px,var(--available-height));overflow:hidden;border:1px solid var(--cw-line);border-radius:12px;background:var(--popover);color:var(--cw-ink);box-shadow:0 12px 38px #0003;outline:none}
+.im-popup>.im-search{margin:8px;flex-shrink:0}
+.im-options{flex:1;min-height:0;overflow:auto;padding:0 8px 8px;scrollbar-width:thin}
+.im-options:empty{display:none}
+.island-manager .im-option{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:36px;padding:6px 10px;border-radius:8px;text-align:start;font-size:13px;cursor:pointer;outline:none}
+.im-option span{flex:1;min-width:0;overflow-wrap:anywhere}
+.im-option small{font-size:12px;color:var(--cw-muted)}
+.im-option[data-highlighted]{background:var(--hangar-primary-soft)}
+.island-manager .im-option-new{flex-shrink:0;margin:0 8px 8px;color:var(--hangar-primary)}
+.island-manager .im-option-new:hover{background:var(--hangar-primary-soft);color:var(--hangar-primary)}
+
+.im-notice p{display:flex;align-items:center;gap:10px;padding:8px 14px 8px 22px;border-top:1px solid var(--cw-line);background:var(--cw-panel);line-height:1.5}
+.im-notice p>svg{flex-shrink:0;color:var(--hangar-primary)}
+.im-notice span{flex:1;min-width:0;overflow-wrap:anywhere}
+.im-notice.is-error span{color:color-mix(in oklab,var(--destructive) 78%,var(--cw-ink))}
+.im-notice button{padding:4px 10px;min-height:32px;font-weight:600;color:var(--hangar-primary)}
+.im-notice button[aria-label]{color:var(--cw-muted)}
+
+/* Phones: the list of islands, then the island you open. */
+@media(max-width:760px){
+  .island-manager{width:100vw;height:100dvh;margin:0;border:0;border-radius:0}
+  .im-header{padding:12px 10px 12px 18px}
+  .im-body{grid-template-columns:minmax(0,1fr)}
+  .island-manager[data-pane=islands] .im-detail,.island-manager[data-pane=island] .im-rail{display:none}
+  .im-rail{border:0;background:transparent}
+  .island-manager .im-back{display:inline-flex}
+  .im-title{padding:14px 18px}
+  .im-heading,.im-rename{flex-wrap:wrap}
+  .im-heading h3{flex-basis:100%}
+  .im-rename input{flex-basis:100%!important;margin-inline-start:0!important}
+  .im-tools,.im-actions{padding-inline:18px}
+  .im-tools{flex-wrap:wrap}
+  .im-tools:has(.im-add) .im-search{order:1;flex-basis:100%}
+  .im-projects{padding-inline:8px}
+}
+@media(pointer:coarse){
+  .island-manager .im-button,.island-manager .im-island,.island-manager .im-option{min-height:44px}
+  .island-manager .im-icon{width:44px;min-height:44px}
+  .island-manager input:not([type=checkbox]){height:44px;font-size:16px}
+  .island-manager input[type=checkbox]{width:20px;height:20px}
+}
+@media(prefers-reduced-motion:reduce){.im-spin{animation:none}}
