@@ -3,7 +3,9 @@
 .connected-workspace *{box-sizing:border-box}
 .connected-workspace button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;transition:background .15s,color .15s;min-height:36px;border-radius:8px}
 .connected-workspace button:disabled{cursor:not-allowed;opacity:.45}
-.connected-workspace button:hover:not(:disabled){color:var(--cw-accent)}
+/* A filled button keeps its label colour on hover: the accent would paint it the same blue as its fill. List new ones in both rules. */
+.connected-workspace button:where(:not(.pp-new,.priority-primary,.sl-finish-go,.sl-open,.sb-go,.asi-go,.pa-draw,.pq-primary)):hover:not(:disabled){color:var(--cw-accent)}
+.connected-workspace button:where(.pp-new,.priority-primary,.sl-finish-go,.sl-open,.sb-go,.asi-go,.pa-draw,.pq-primary):hover:not(:disabled){filter:brightness(1.1)}
 .connected-workspace :is(button,input,textarea,summary):focus-visible{outline:2px solid var(--cw-accent);outline-offset:4px}
 .connected-workspace h1,.connected-workspace h2,.connected-workspace h3,.connected-workspace p{margin:0}
 
