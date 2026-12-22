@@ -263,6 +263,12 @@ category's island. Off the map hides irrelevant work from the map and ordinary
 lists; the Off the map filter lets you restore it. These actions save
 local Hangar metadata only: they never delete a checkout, GitHub repository or session.
 
+On the Hangar host, the World page lists the projects in Focus above the map, latest
+work first. Start or resume a Codex session from a row, take a project out of Focus, or
+open Pick priorities to change many at once. Focus also decides what shows in the
+Focus and Portfolio plan views in Products, the mobile app and Instagram Studio. There is
+no separate list of pinned projects.
+
 All repository tools restores Changes, Apps, All, Focus, Here, Not here, Shipped,
 Parked, Off the map and Spare folders, including rescan and Hangar's checked pull/push
 operations. History & replay exposes project arrivals by creation date (not historical code snapshots); Activity and Shipped

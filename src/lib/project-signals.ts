@@ -71,6 +71,12 @@ export function latestProjectSession<S extends SignalSession>(id: string, sessio
   return last ?? sweep;
 }
 
+/** Projects with the latest work first: their newest session or repository activity, then by name. */
+export function byRecentWork<R extends { id: string; name: string; lastActivity?: string }>(repos: readonly R[], sessions: readonly SignalSession[]): R[] {
+  const at = new Map(repos.map(r => [r.id, Math.max(time(r.lastActivity || ""), time(latestProjectSession(r.id, sessions)?.activityAt || ""))]));
+  return [...repos].sort((a, b) => at.get(b.id)! - at.get(a.id)! || a.name.localeCompare(b.name));
+}
+
 /** Where you left a project: your own next step, or what its latest session ended on. */
 export function leftOff<S extends SignalSession>(repo: SignalRepo, sessions: S[]): LeftOff<S> | null {
   const note = repo.meaning?.next?.trim();

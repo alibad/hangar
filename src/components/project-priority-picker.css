@@ -1,4 +1,4 @@
-.priority-picker { box-sizing: border-box; width: min(720px, calc(100vw - 28px)); max-width: none; max-height: min(780px, calc(100dvh - 28px)); padding: 0; border: 1px solid var(--workspace-line); border-radius: 20px; background: var(--workspace-panel); color: var(--workspace-ink); box-shadow: 0 28px 90px #0007; overflow: hidden; }
+.priority-picker { box-sizing: border-box; margin: auto; width: min(720px, calc(100vw - 28px)); max-width: none; max-height: min(780px, calc(100dvh - 28px)); padding: 0; border: 1px solid var(--workspace-line); border-radius: 20px; background: var(--workspace-panel); color: var(--workspace-ink); box-shadow: 0 28px 90px #0007; overflow: hidden; }
 .priority-picker::backdrop { background: #1016238c; backdrop-filter: blur(3px); }
 .priority-panel { display: flex; flex-direction: column; max-height: min(778px, calc(100dvh - 30px)); }
 .priority-panel > header, .priority-panel > footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 20px; background: var(--workspace-panel); }
