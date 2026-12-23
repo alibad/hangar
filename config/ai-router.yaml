@@ -215,7 +215,8 @@ model_list:
 
   - model_name: openai-tts
     litellm_params:
-      model: openai/gpt-4o-mini-tts
+      model: openai/gpt-realtime-2.1-mini
+      api_base: http://localhost:8003/api/openai-speech/v1
       api_key: os.environ/OPENAI_API_KEY
     model_info:
       mode: audio_speech

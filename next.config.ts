@@ -81,7 +81,7 @@ const nextConfig: NextConfig = {
   // with "missing field `napi_versions`" before it emits anything. Turbopack
   // traces the package even though it's listed as external, so the build script
   // passes --webpack. Dev still uses Turbopack, which doesn't hit this path.
-  serverExternalPackages: ["duckdb"],
+  serverExternalPackages: ["duckdb", "ws"],
 };
 
 export default nextConfig;

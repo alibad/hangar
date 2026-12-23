@@ -31,5 +31,6 @@ commands needed to run the same checkout on port 8003.
 
 `hangar.humanquest.net` is the canonical hosted URL.
 `console.humanquest.net` is an additional entry point to the same deployment.
-The hosted metadata is `noindex` because this is an operational console rather
-than duplicate marketing content.
+The hosted guide is indexable because it is the public installation entry point
+for Hangar. Machine-backed API routes remain disallowed in `robots.txt`, and
+the private operator host keeps its `noindex, nofollow` response header.

@@ -32,6 +32,7 @@ import ServicesControlCenter from "@/components/services-control-center";
 import StorageManager from "@/components/storage-manager";
 import { ToolPageHeader, ToolSectionHeading } from "@/components/tool-page";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
+import { playPcmSpeech } from "@/lib/stream-speech";
 import { ChatCircleText, Waveform as WaveformIcon } from "@phosphor-icons/react";
 import {
   Brain, Mic, Volume2, Globe, Activity, Database,
@@ -420,6 +421,8 @@ export default function Home() {
   const messagesEnd = useRef<HTMLDivElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsObjectUrlRef = useRef<string | null>(null);
 
   const selectTab = useCallback((next: ConsoleTab) => {
     setTab(next);
@@ -691,11 +694,17 @@ export default function Home() {
     setTtsLatency(null);
     setTtsError(null);
     const start = Date.now();
+    const abort = new AbortController();
+    ttsAbortRef.current = abort;
+    const context = new AudioContext();
+    await context.resume();
+    ttsAudioRef.current?.pause();
     try {
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: ttsText, voice: ttsVoice }),
+        body: JSON.stringify({ input: ttsText, voice: ttsVoice, response_format: "pcm" }),
+        signal: abort.signal,
       });
       if (!res.ok) {
         // The route names the picked model and why it couldn't be reached; showing
@@ -703,15 +712,22 @@ export default function Home() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? `HTTP ${res.status}`);
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      setTtsLatency(Date.now() - start);
+      const streaming = res.headers.get("Content-Type")?.startsWith("audio/pcm");
       setTtsModel(res.headers.get("X-TTS-Model"));
+      const blob = streaming
+        ? await playPcmSpeech(res, context, abort.signal, () => setTtsLatency(Date.now() - start))
+        : await res.blob();
+      if (!streaming) { await context.close(); setTtsLatency(Date.now() - start); }
+      const url = URL.createObjectURL(blob);
+      if (ttsObjectUrlRef.current) URL.revokeObjectURL(ttsObjectUrlRef.current);
+      ttsObjectUrlRef.current = url;
       if (ttsAudioRef.current) {
         ttsAudioRef.current.src = url;
-        ttsAudioRef.current.play();
+        if (!streaming) await ttsAudioRef.current.play();
       }
     } catch (err) {
+      if (context.state !== "closed") await context.close();
+      if (abort.signal.aborted) { setTtsSpeaking(false); return; }
       setTtsLatency(-1);
       setTtsModel(null);
       setTtsError(err instanceof Error ? err.message : String(err));
@@ -1918,6 +1934,7 @@ export default function Home() {
                       className="bg-purple-600 hover:bg-purple-500 disabled:opacity-40 rounded-lg px-4 py-1.5 text-sm font-medium transition">
                       {ttsSpeaking ? "..." : "Speak"}
                     </button>
+                    {ttsSpeaking && <button type="button" onClick={() => ttsAbortRef.current?.abort()} className="rounded-lg px-3 py-1.5 text-sm">Stop</button>}
                   </div>
                 </div>
                 <div className={`flex items-center gap-3 text-xs mt-3 ${ttsLatency === null ? "invisible" : ""}`}>

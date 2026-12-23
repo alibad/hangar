@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceHeaders } from "@/lib/services";
-import { resolveCallTarget, type CallTarget } from "@/lib/providers";
+import { resolveCallTarget, getRouting, type CallTarget } from "@/lib/providers";
+import { openaiSpeech } from "@/lib/openai-speech";
 
 // Speak text with whatever model the `tts` capability is pointed at: the local
 // Kokoro service directly, or a cloud voice via the AI Router. Which one answered
@@ -12,6 +13,9 @@ export async function POST(req: NextRequest) {
   let target: CallTarget | null = null;
   try {
     const body = await req.json();
+    if (getRouting().tts === "openai-tts") {
+      return await openaiSpeech(body, req.signal);
+    }
     // Falls back to local Kokoro (served-model-name "kokoro") when the routing
     // can't be resolved — what this route did before it honoured the routing.
     target = await resolveCallTarget("tts");
@@ -22,7 +26,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         ...(target.via === "service" ? getServiceHeaders(target.serviceId!) : {}),
       },
-      body: JSON.stringify({ ...body, model: target.model }),
+      body: JSON.stringify({ ...body, response_format: body.response_format === "pcm" ? "wav" : body.response_format, model: target.model }),
       signal: AbortSignal.timeout(60000),
     });
 

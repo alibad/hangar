@@ -10,7 +10,7 @@ import PublicHostGuard from "@/components/public-host-guard";
 
 const HOST = getHost();
 const HOSTED = isHostedRuntime();
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://console.humanquest.net";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hangar.humanquest.net";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
