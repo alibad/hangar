@@ -44,6 +44,7 @@ const ProductsView = dynamic(() => import("@/components/products/products-view")
 import { SELECT_TAB_EVENT } from "@/lib/library-nav";
 import { ToolPageHeader, ToolSectionHeading } from "@/components/tool-page";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
+import { PCM_SAMPLE_RATE, playPcmSpeech } from "@/lib/stream-speech";
 import { ChatCircleText, Waveform as WaveformIcon } from "@phosphor-icons/react";
 import {
   Brain, Mic, Volume2, Globe, Activity, Database,
@@ -453,6 +454,8 @@ export default function Home() {
   const messagesEnd = useRef<HTMLDivElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsUrlRef = useRef<string | null>(null);
 
   const selectTab = useCallback(
     (next: ConsoleTab) => {
@@ -749,15 +752,24 @@ export default function Home() {
   async function speakText(e: React.FormEvent) {
     e.preventDefault();
     if (!ttsText.trim() || ttsSpeaking) return;
+    // Opened while the click is still being handled, because a browser keeps a
+    // page silent until someone acts on it.
+    const context = new AudioContext({ sampleRate: PCM_SAMPLE_RATE });
+    const abort = new AbortController();
+    ttsAbortRef.current = abort;
     setTtsSpeaking(true);
     setTtsLatency(null);
+    setTtsModel(null);
     setTtsError(null);
+    ttsAudioRef.current?.pause();
     const start = Date.now();
+    let playing = false;
     try {
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: ttsText, voice: ttsVoice }),
+        body: JSON.stringify({ input: ttsText, voice: ttsVoice, response_format: "pcm" }),
+        signal: abort.signal,
       });
       if (!res.ok) {
         // The route names the picked model and why it couldn't be reached; showing
@@ -765,21 +777,43 @@ export default function Home() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? `HTTP ${res.status}`);
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      setTtsLatency(Date.now() - start);
       setTtsModel(res.headers.get("X-TTS-Engine") ?? res.headers.get("X-TTS-Model"));
+      const live = res.headers.get("Content-Type")?.startsWith("audio/pcm");
+      const blob = live
+        ? await playPcmSpeech(res, context, abort.signal, () => {
+            playing = true;
+            setTtsLatency(Date.now() - start);
+          })
+        : await res.blob();
+      if (!live) setTtsLatency(Date.now() - start);
+      if (ttsUrlRef.current) URL.revokeObjectURL(ttsUrlRef.current);
+      ttsUrlRef.current = URL.createObjectURL(blob);
       if (ttsAudioRef.current) {
-        ttsAudioRef.current.src = url;
-        ttsAudioRef.current.play();
+        ttsAudioRef.current.src = ttsUrlRef.current;
+        // A live reading has just been heard. It stays in the player to replay.
+        if (!live) ttsAudioRef.current.play().catch(() => {});
       }
     } catch (err) {
-      setTtsLatency(-1);
-      setTtsModel(null);
-      setTtsError(err instanceof Error ? err.message : String(err));
+      if (abort.signal.aborted) {
+        setTtsLatency(null);
+      } else {
+        setTtsLatency(-1);
+        setTtsModel(null);
+        setTtsError(playing
+          ? "The voice stopped before the end. It either lost its connection or strayed from your script. Try again."
+          : err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (context.state !== "closed") context.close().catch(() => {});
+      setTtsSpeaking(false);
     }
-    setTtsSpeaking(false);
   }
+
+  // Leaving the page stops a reading in progress.
+  useEffect(() => () => {
+    ttsAbortRef.current?.abort();
+    if (ttsUrlRef.current) URL.revokeObjectURL(ttsUrlRef.current);
+  }, []);
 
   useEffect(() => {
     messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
@@ -2024,22 +2058,33 @@ export default function Home() {
                           ))}
                       </SelectField>
                     )}
-                    <button type="submit" disabled={ttsSpeaking || !ttsText.trim()}
-                      className="bg-purple-600 hover:bg-purple-500 disabled:opacity-40 rounded-lg px-4 py-1.5 text-sm font-medium transition">
-                      {ttsSpeaking ? "..." : "Speak"}
-                    </button>
+                    {/* Keyed apart so pressing Stop can't land on the submit
+                        button that takes its place. */}
+                    {ttsSpeaking ? (
+                      <button key="stop" type="button" onClick={() => ttsAbortRef.current?.abort()}
+                        className="rounded-lg border border-gray-700 px-4 py-1.5 text-sm font-medium transition hover:border-gray-500">
+                        Stop
+                      </button>
+                    ) : (
+                      <button key="speak" type="submit" disabled={!ttsText.trim()}
+                        className="bg-purple-600 hover:bg-purple-500 disabled:opacity-40 rounded-lg px-4 py-1.5 text-sm font-medium transition">
+                        Speak
+                      </button>
+                    )}
                   </div>
                 </div>
-                <div className={`flex items-center gap-3 text-xs mt-3 ${ttsLatency === null ? "hidden" : ""}`}>
-                  <span className={ttsLatency !== null && ttsLatency < 0 ? "text-red-400" : "text-green-400"}>
-                    {ttsLatency !== null && ttsLatency < 0 ? "Error" : ttsLatency !== null ? `${ttsLatency}ms` : ""}
+                <div className={`flex items-center gap-3 text-xs mt-3 ${ttsLatency === null && !ttsSpeaking ? "hidden" : ""}`}>
+                  <span role="status" className={ttsLatency === null ? "text-gray-400" : ttsLatency < 0 ? "text-red-400" : "text-green-400"}>
+                    {ttsLatency === null
+                      ? ttsSpeaking ? "Preparing the voice…" : ""
+                      : ttsLatency < 0 ? "Error" : ttsSpeaking ? `Playing, started in ${ttsLatency}ms` : `${ttsLatency}ms`}
                   </span>
                   {ttsModel && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-400 border border-violet-500/20 font-medium flex-shrink-0">
                       {ttsModel}
                     </span>
                   )}
-                  <audio ref={ttsAudioRef} controls className="h-8 flex-1" />
+                  <audio ref={ttsAudioRef} controls className={ttsSpeaking ? "hidden" : "h-8 flex-1"} />
                 </div>
                 <div className={ttsError ? "mt-2 text-[11px] text-red-400" : "hidden"}>
                   {ttsError}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceHeaders, SERVICE_REGISTRY } from "@/lib/services";
-import { resolveCallTarget, getCatalogue } from "@/lib/providers";
+import { resolveCallTarget, getCatalogue, openaiVoiceKey, type CallTarget } from "@/lib/providers";
 
 /**
  * Which voices the CURRENTLY ROUTED text-to-speech model can actually use.
@@ -109,7 +109,11 @@ function normalise(payload: unknown): VoiceOption[] {
 export async function GET() {
   let alias = "";
   try {
-    const target = await resolveCallTarget("tts");
+    // OpenAI's voice is called from here, not through the router, so a stopped
+    // router must not swap its voices for a local engine's.
+    const target: CallTarget = openaiVoiceKey()
+      ? { alias: "openai-tts", baseUrl: "", model: "openai-tts", local: false, via: "router" }
+      : await resolveCallTarget("tts");
     alias = target.alias;
 
     if (target.via === "service") {

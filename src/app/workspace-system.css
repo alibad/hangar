@@ -99,7 +99,7 @@ html:root .console-shell .tool-panel { background: var(--workspace-panel); borde
 .services-inspector .truncate { white-space: normal; }
 .speech-compose-row { display: grid; grid-template-columns: minmax(0,1fr) 180px; align-items: start; }
 .speech-voice-controls :is(input,[role=combobox]) { width: 100%; }
-.speech-voice-controls button[type=submit] { margin-top: 4px; min-height: 36px; }
+.speech-voice-controls > button:not([role]) { margin-top: 4px; min-height: 36px; }
 .speech-workspace form { border: 0; padding: 12px 0 0; background: transparent; }
 .recognition-workbench { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 22px; margin-top: 20px; }
 .recognition-workbench h2 { font-size: 13px; font-weight: 550; margin-bottom: 12px; }
@@ -332,7 +332,7 @@ textarea.control-input { min-height: 100px; line-height: 1.65; resize: vertical;
 .speech-workspace { padding: 24px; }
 .speech-compose-row { grid-template-columns: minmax(0,1fr) minmax(200px,240px); gap: 24px; }
 .speech-voice-controls { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-content: start; }
-.speech-voice-controls > button[type=submit] { min-height: 42px; margin: 0; }
+.speech-voice-controls > button:not([role]) { min-height: 42px; margin: 0; }
 .speech-compose-row textarea { min-height: 190px; }
 .voice-enroll-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
 .voice-enroll-controls > .control-field { flex: 1 1 220px; }

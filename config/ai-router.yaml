@@ -228,12 +228,18 @@ model_list:
     model_info:
       mode: audio_speech
 
+  # OpenAI switches gpt-4o-mini-tts, tts-1 and tts-1-hd off on 2027-01-06. Their
+  # replacement speaks over a WebSocket that LiteLLM can't call as a speech model,
+  # so this goes to the console, which answers in the old shape. See
+  # src/app/api/openai-speech.
   - model_name: openai-tts
     litellm_params:
-      model: openai/gpt-4o-mini-tts
+      model: openai/gpt-realtime-2.1-mini
+      api_base: http://localhost:8003/api/openai-speech/v1
       api_key: os.environ/OPENAI_API_KEY
     model_info:
       mode: audio_speech
+      litellm_provider: openai
 
   # ── image · local (the default) ───────────────────────────────────────────
   # Points at the OpenAI-compatible face added to the Qwen-Image service

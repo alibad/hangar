@@ -135,8 +135,14 @@ type RawModelInfo = {
   };
 };
 
+/**
+ * This console's own address for a cloud model that LiteLLM can't call itself.
+ * It is on localhost, but the model is OpenAI's and needs OpenAI's key.
+ */
+const CLOUD_ADAPTER = "/api/openai-speech/";
+
 function isLocalBase(apiBase?: string): boolean {
-  if (!apiBase) return false;
+  if (!apiBase || apiBase.includes(CLOUD_ADAPTER)) return false;
   return /(^|\/\/)(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(apiBase);
 }
 
@@ -232,7 +238,7 @@ function ollamaAlias(name: string, defaultModel?: string): string {
 
 /** Map a local model's api_base port onto the BeTenshi service that serves it. */
 function serviceForBase(apiBase?: string): string | undefined {
-  if (!apiBase) return undefined;
+  if (!apiBase || apiBase.includes(CLOUD_ADAPTER)) return undefined;
   const port = Number(apiBase.match(/:(\d+)/)?.[1]);
   if (!port) return undefined;
   return SERVICE_REGISTRY.find((s) => s.localPort === port)?.id;
@@ -755,6 +761,11 @@ export type CallTarget = {
   /** Set when we could not honour the routing and fell back. */
   degraded?: string;
 };
+
+/** The key to speak with OpenAI's voice directly, when that voice is chosen and this console has one. */
+export function openaiVoiceKey(): string | undefined {
+  return getRouting().tts === "openai-tts" ? process.env.OPENAI_API_KEY || undefined : undefined;
+}
 
 /**
  * Where to send a call for `capability`, and what to call it.

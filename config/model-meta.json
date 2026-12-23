@@ -513,14 +513,18 @@
     "docs": "https://platform.openai.com/docs/guides/speech-to-text"
   },
   "openai-tts": {
-    "docs": "https://platform.openai.com/docs/guides/text-to-speech",
+    "docs": "https://developers.openai.com/api/docs/guides/realtime-conversations#voice-options",
     "voices": [
+      "marin",
+      "cedar",
       "alloy",
+      "ash",
+      "ballad",
+      "coral",
       "echo",
-      "fable",
-      "onyx",
-      "nova",
-      "shimmer"
+      "sage",
+      "shimmer",
+      "verse"
     ]
   },
   "claude-opus": {

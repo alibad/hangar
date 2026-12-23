@@ -1,18 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceHeaders } from "@/lib/services";
-import { resolveCallTarget, type CallTarget } from "@/lib/providers";
+import { openaiVoiceKey, resolveCallTarget, type CallTarget } from "@/lib/providers";
 import { asciiHeaderValue } from "@/lib/response-header";
+import { openaiSpeech } from "@/lib/openai-speech";
 
 // Speak text with whatever model the `tts` capability is pointed at: the local
 // Kokoro service directly, or a cloud voice via the AI Router. Which one answered
 // comes back in X-TTS-Model, so the Speech tab can name it instead of implying
 // "local" unconditionally.
+//
+// `response_format: "pcm"` asks for audio that can play while it arrives. Only the
+// OpenAI voice can do that; every other engine answers with its usual file, and
+// the content type says which one came back.
 export async function POST(req: NextRequest) {
   const start = Date.now();
   // Outside the try so a refused connection can name the model that was picked.
   let target: CallTarget | null = null;
   try {
-    const body = await req.json();
+    const { response_format, ...body } = await req.json();
+    const openaiKey = openaiVoiceKey();
+    if (openaiKey) return await openaiSpeech({ ...body, response_format }, req.signal, openaiKey);
+
     // Falls back to local Kokoro (served-model-name "kokoro") when the routing
     // can't be resolved — what this route did before it honoured the routing.
     target = await resolveCallTarget("tts");
@@ -23,8 +31,12 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         ...(target.via === "service" ? getServiceHeaders(target.serviceId!) : {}),
       },
-      body: JSON.stringify({ ...body, model: target.model }),
-      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({
+        ...body,
+        ...(response_format && response_format !== "pcm" ? { response_format } : {}),
+        model: target.model,
+      }),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(60000)]),
     });
 
     if (!res.ok) {
