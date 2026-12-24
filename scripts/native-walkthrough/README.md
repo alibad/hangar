@@ -14,7 +14,7 @@ English and Arabic narration use Ali’s local Narrate profile. Captions, chapte
 
 The active walkthrough inventory includes 35 apps, 106 browser tours and 142 chapters. Each overview includes all of the app's chapters. Roles open shorter paths through relevant chapters. RTS AI Play is grouped under RTS AI. Cold Club, Queens Gymnastics and Sugar Rush QA were paused in the rollout list. Walkthrough Studio is outside the list.
 
-These are local application builds. Five use the real Flutter web entry point. Calendar Clarity runs its popup with tab-local storage. Practice covers the creator and browser setup pages. The Leela board respects sign-in for gated actions. Some products use emulators, sample records, offline workspaces or local preview modes. For app-specific details see [Flutter](native/FLUTTER.md) and [business app setup](native/setup/README.md).
+These are local application builds. Five use the real Flutter web entry point. Calendar Clarity runs the current extension popup from `ccc/dist-tour` with sample data in memory that resets on reload; rebuild it with `npm run preview:tour` in `ccc`. Practice covers the creator and browser setup pages. The Leela board respects sign-in for gated actions. Some products use emulators, sample records, offline workspaces or local preview modes. For app-specific details see [Flutter](native/FLUTTER.md) and [business app setup](native/setup/README.md).
 
 ## Mobile apps
 
