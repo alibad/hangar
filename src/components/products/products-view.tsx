@@ -112,6 +112,14 @@ function StarButton({ product: p, starred, onStar }: { product: Product; starred
   </button>;
 }
 
+/** A product's tours: a key in this Mac's tour library (127.0.0.1:3370, which only runs on b5), or the address of the
+ *  product's own walkthroughs page (an admin page with live tours and films), which opens from any machine. */
+function tourLink(tour: string | undefined): string | undefined {
+  if (!tour) return undefined;
+  if (/^https?:\/\//.test(tour)) return tour;
+  return getHostId() === "b5" ? `http://127.0.0.1:3370/open/${encodeURIComponent(tour)}` : undefined;
+}
+
 function ProductCard({ product: p, tour, logos, open, onToggle, starred, onStar }: { product: Product; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
   const last = p.releases.last;
   return <ProductSurface product={p} open={open} onToggle={onToggle} starred={starred}
@@ -120,7 +128,7 @@ function ProductCard({ product: p, tour, logos, open, onToggle, starred, onStar 
     {open && <div className="pr-detail">
       {p.id === "inner-quest" && <AssessmentExperiments />}
       <ProductProjects product={p} logos={logos} />
-      {tour && <a href={`http://127.0.0.1:3370/open/${tour}`} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
+      {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
         {p.feedback.latest.length ? <ul className="pr-issues">{p.feedback.latest.map((i) => <IssueRow key={i.url} issue={i} logos={logos} />)}</ul>
@@ -449,7 +457,7 @@ export default function ProductsView({ active }: { active: boolean }) {
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;
-          return <ProductCard key={p.id} product={p} logos={logos} tour={getHostId() === "b5" ? own(data.portfolio.tours, p.id) : undefined} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
+          return <ProductCard key={p.id} product={p} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id))} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
             starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
         }} />}
   </div>;

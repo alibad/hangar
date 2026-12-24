@@ -26,7 +26,7 @@ cp -r config/portfolio.example "$(node scripts/portfolio-dir.mjs)"
 | `product-campaigns.json` | Campaigns listed before they are first saved |
 | `product-operations.json` | Admin links and the read-only sources behind Users and Events |
 | `product-funnel.json` | The one product with a first-task report |
-| `product-tours.json` | Which live tour belongs to which product |
+| `product-tours.json` | Which live tour belongs to which product: a key in this Mac's tour library, or the address of the product's own walkthroughs page, such as `"nations": "https://nations.humanquest.net/admin/walkthroughs/"` |
 | `instagram-*.json` | Profiles, challenges, scripts, account notes and logo names |
 | `marks/*.png` | Profile pictures named in `instagram-marks.json` |
 
