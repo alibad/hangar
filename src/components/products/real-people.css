@@ -1,0 +1,26 @@
+.rp { display: grid; gap: 16px; container-type: inline-size; color: var(--workspace-ink); }
+.rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.rp-bar > p { flex: 1 1 260px; margin: 0; color: var(--workspace-muted); font-size: 13px; }
+.rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.rp-card { display: grid; align-content: start; gap: 16px; max-width: 760px; padding: clamp(14px, 2.5cqw, 22px); border: 1px solid var(--workspace-line); border-radius: 18px; background: var(--workspace-panel); }
+.rp-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.rp-card header span { display: grid; gap: 2px; }
+.rp-card header b { font-size: 17px; }
+.rp-card small, .rp-card dd, .rp-card details p { color: var(--workspace-muted); font-size: 12.5px; }
+.rp-card p { margin: 0; font-size: 13.5px; }
+.rp-card ol, .rp-card ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rp-card ol li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rp-card ol strong { font-size: 19px; }
+.rp-card ol li > div { grid-column: 1 / -1; height: 18px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--workspace-muted) 16%, transparent); }
+.rp-card ol i { display: block; height: 100%; border-radius: 6px; background: var(--hangar-primary); }
+.rp-card ol li > small { grid-column: 1 / -1; }
+.rp-card .rp-sources { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-sources li { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px solid var(--workspace-line); border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rp-sources b { text-transform: capitalize; }
+.rp-card summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.rp-card dl { display: grid; gap: 8px; margin: 10px 0; }
+.rp-card dt { font-size: 13px; font-weight: 600; }
+.rp-card dd { margin: 0; }
+.rp-problem { display: flex; align-items: flex-start; gap: 8px; }
+.rp-problem svg { flex: none; margin-top: 2px; }
+.rp-empty { margin: 0; color: var(--workspace-muted); font-size: 14px; }

@@ -17,6 +17,7 @@ cp -r config/portfolio.example "$(node scripts/portfolio-dir.mjs)"
 | File | What it holds |
 | --- | --- |
 | `product-groups.json` | Sites and repositories that belong to one product |
+| `product-people.json` | Products that serve the [real-people funnel](real-people.md) |
 | `product-editions.json` | Several products served by one Vercel project |
 | `product-distribution.json` | Audience, experiment, store links and activity source for each domain |
 | `product-plan-starters.json` | The next move and its measure. `"first": true` puts a product in the suggested starting order |

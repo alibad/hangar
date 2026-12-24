@@ -65,6 +65,9 @@ export type FirstTaskFunnel = {
   playPackage?: string; playUrl?: string; appleId?: string;
 };
 
+/** Where a product serves its real-people funnel, and the .env.local variable that holds its read-only key. */
+export type PeopleSource = { name?: string; report: string; keyEnv: string };
+
 export type PortfolioData = {
   distribution: Record<string, DistributionPlan>;
   groups: ProductGroup[];
@@ -77,6 +80,7 @@ export type PortfolioData = {
   outreach: Record<string, Outreach>;
   campaigns: Campaign[];
   funnel: FirstTaskFunnel | null;
+  people: Record<string, PeopleSource>;
   brands: Record<string, string[]>;
   rollout: Record<string, { product: string; brief: string[] }>;
   challenges: Record<string, string[]>;
