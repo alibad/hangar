@@ -22,6 +22,7 @@ const run = process.argv[2],
       viewport: { width: 1360, height: 820 },
       deviceScaleFactor: 1,
     });
+    await require("./samples/index.cjs")(page, id);
     const dest = path.join(run, "media", id, "motion");
     fs.mkdirSync(dest, { recursive: true });
     const scenes = d.scenes.map(() => ({ frames: [] }));

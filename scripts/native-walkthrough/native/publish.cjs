@@ -87,6 +87,14 @@ function appCopy(id) {
   return files;
 }
 
+// For a web app whose tour changes nothing in the account: the player alone. The
+// app loads it from its own admin address, so only an admin can start a tour.
+function player(id) {
+  const start =
+    'window.hqTour={app:"",media:new URL(".",document.currentScript.src).pathname};\n';
+  return Buffer.concat([Buffer.from(start), Buffer.from(code(id))]);
+}
+
 function collect(id) {
   const data = guide(id),
     dir = path.join(run, "media", id),
@@ -132,13 +140,15 @@ function collect(id) {
   });
   for (const scene of data.scenes)
     for (const name of Object.values(scene.audio)) add(name + ".mp3");
-  const live = appCopy(id);
+  const live = appCopy(id),
+    inApp = !live && spec(id).inApp;
   // The player offers single chapters for download.
-  if (live)
+  if (live || inApp)
     data.scenes.forEach((_, i) => {
       for (const lang of ["en", "ar"]) add("scene-" + i + "-" + lang + ".mp4");
     });
   for (const [name, body] of live || []) files.set("live/" + name, body);
+  if (inApp) files.set("tour.js", player(id));
   return {
     files,
     manifest: {
@@ -147,6 +157,8 @@ function collect(id) {
       brand: data.brand,
       motion: fs.existsSync(path.join(dir, "motion", "scenes.json")),
       live: Boolean(live),
+      // Where the tour starts in the app itself, for an app that loads the player from its admin.
+      inApp: inApp ? data.scenes[0].path : null,
       tours,
     },
   };
@@ -166,7 +178,11 @@ async function publish(id, blob) {
     files.size + " files,",
     changed.length + " to send,",
     (size / 1e6).toFixed(1) + " MB",
-    manifest.live ? "with the app copy" : "films only",
+    manifest.live
+      ? "with the app copy"
+      : manifest.inApp
+        ? "with the player for the app itself"
+        : "films only",
   );
   if (dry) return;
   const queue = [...changed];

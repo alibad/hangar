@@ -29,6 +29,7 @@ async function verify(id, b) {
       viewport: { width: 1360, height: 820 },
       deviceScaleFactor: 1,
     });
+    await require("./samples/index.cjs")(page, id);
     let error = "";
     page.on("console", (m) => {
       if (m.text().includes("Tour paused:"))
