@@ -85,7 +85,7 @@ while time.time() < stop:
         if key == "handstand":
             tap(345, 2010)
         else:
-            tap(798 if language == "en" else 282, 2043)
+            tap(798, 2043)
         time.sleep(0.4)
         for attempt in range(14):
             if get()["status"] in ("playing", "action", "missing"):
@@ -100,7 +100,8 @@ while time.time() < stop:
         assert after["ms"] >= before["ms"]
         take = True
     if cur[1] == "complete":
-        assert cur[0] == (3 if role == 0 else 1)
+        total = len(json.loads((d / "guide.json").read_text())["scenes"])
+        assert cur[0] == (total - 1 if role == 0 else 1)
         log("COMPLETE")
         sys.exit()
     time.sleep(0.22)

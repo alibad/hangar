@@ -83,6 +83,9 @@ def script(key):
             ]
         ):
             edit(i, target, label, say)
+    if key == "early":
+        # Settings is always on screen here, so try the nearer step first.
+        g["scenes"][5]["ifMissing"].reverse()
     if key == "doit":
         for i in (0, 2):
             g["scenes"][i]["ifMissing"] = ["has:Execute Tab 1"]

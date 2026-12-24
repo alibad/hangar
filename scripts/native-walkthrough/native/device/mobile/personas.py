@@ -143,7 +143,7 @@ def edit():
     elif key == "early":
         tap("Settings Tab")
         shot("away")
-        tap("2:00" if role == 1 else "1:30")
+        tap("Male" if role == 1 else "Female")
     elif key == "doit":
         tap("Add work")
         shot("away")
@@ -333,9 +333,9 @@ for spec in sys.argv[3:]:
     twice = spec == "double-draft"
     if twice:
         spec = "doit1"
-    key = spec.rstrip("12")
+    key = spec.rstrip("123")
     swift = key == "handstand"
-    for role in [int(spec[-1])] if key != spec else [1, 2]:
+    for role in [int(spec[-1])] if key != spec else [1, 2, 3][: 3 if key == "early" else 2]:
         case = f"{device}-{key}-{role}"
         dest = (out / "double-draft" if twice else out) / case
         dest.mkdir(parents=True, exist_ok=True)

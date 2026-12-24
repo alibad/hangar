@@ -12,6 +12,8 @@ const expected = [
   "scribe",
   "early",
 ];
+// Every other app has an overview of four chapters and two roles.
+const chapters = { early: 6 };
 const shelf = "http://127.0.0.1:3370/";
 (async () => {
   const chrome = await chromium.launch({ channel: "chrome" });
@@ -47,9 +49,10 @@ const shelf = "http://127.0.0.1:3370/";
         const card = page.locator('[data-mobile="' + key + '"]');
         for (const os of ["ios", "android"]) {
           await card.locator('[data-os="' + os + '"]').click();
-          for (let i = 0; i < 3; i++) {
+          const total = chapters[key] || 4;
+          for (let i = 0; i <= total / 2; i++) {
             await card.locator('[data-role="' + i + '"]').click();
-            assert.equal(await card.locator("li").count(), i ? 2 : 4);
+            assert.equal(await card.locator("li").count(), i ? 2 : total);
             await card.locator(".launch").click();
             await card.locator(".launch:enabled").waitFor();
             assert.deepEqual(seen.at(-1), [
@@ -74,7 +77,7 @@ const shelf = "http://127.0.0.1:3370/";
           path: process.argv[2] + "/log/shelf-" + width + ".png",
         });
     }
-    assert.equal(seen.length, 96);
+    assert.equal(seen.length, 100);
     await page.goto(shelf + "?mobile=stack&lang=ar&tour=2&platform=android");
     await page.waitForSelector(
       '[data-mobile="stack"] [data-role="2"][aria-pressed="true"]',
@@ -82,7 +85,7 @@ const shelf = "http://127.0.0.1:3370/";
     assert.equal(await page.locator("[data-mobile]").count(), 1);
     assert.deepEqual(errors, []);
     console.log(
-      "All 96 app, role, language and platform choices sent the expected launch request. Requests intercepted in this UI test.",
+      "All 100 app, role, language and platform choices sent the expected launch request. Requests intercepted in this UI test.",
     );
   } finally {
     await chrome.close();

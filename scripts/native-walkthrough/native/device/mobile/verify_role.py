@@ -11,7 +11,7 @@ DESTINATIONS = {
     "yoga": ("poses · compare variations", "Search classes"),
     "leela": ("Snakes", "Arrows"),
     "inversion": ("Road to freestanding", "Ask your coach"),
-    "early": ("Push A", "Daily reminders"),
+    "early": ("Push A", "Daily reminders", "Find equipment or exercise"),
 }
 RETURN_CONTROLS = {
     "stack": "Daily reminder",
@@ -63,12 +63,12 @@ if __name__ == "__main__":
     base = Path(sys.argv[1]) / "personas"
     for device in ("android", "ios"):
         for app in [*DESTINATIONS, "handstand"]:
-            for role in (1, 2):
+            for role in range(1, len(DESTINATIONS.get(app, (1, 2))) + 1):
                 case = base / f"{device}-{app}-{role}"
                 try:
                     validate(case, json.loads((case / "states.json").read_text()))
                 except Exception as exc:
                     raise RuntimeError(f"{case.name} did not pass") from exc
     print(
-        "All 32 mobile role runs passed. Review the changed and returned screenshots for field contents."
+        "All 34 mobile role runs passed. Review the changed and returned screenshots for field contents."
     )

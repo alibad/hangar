@@ -98,9 +98,10 @@ def folder():
 
 
 def launch(role, lang, check, start=0):
-    if role not in [0, 1, 2] or lang not in ["ar", "en"]:
-        raise ValueError("Unknown tour or language")
     guid = json.loads((d / "guide.json").read_text())
+    if role not in range(len(guid["roles"]) + 1) or lang not in ["ar", "en"]:
+        raise ValueError("Unknown tour or language")
+    chapters = len(guid["scenes"])
     for i, s in enumerate(guid["scenes"]):
         s["number"] = i
     if role:
@@ -135,7 +136,7 @@ def launch(role, lang, check, start=0):
     else:
         android("shell", "am", "force-stop", identifier)
         shell("mkdir", "-p", "files/HangarGuide")
-        for i in range(8):
+        for i in range(chapters * 2):
             f = d / "audio" / f"{i//2}-{i%2}.wav"
             android(
                 "shell",

@@ -354,6 +354,10 @@ class _GuideState extends State<_Guide> with WidgetsBindingObserver {
               FocusManager.instance.primaryFocus?.unfocus();
             final n = locate(step['target']);
             if (n != null) return n;
+            if (step['ifMissing'] != null && i % 10 == 4) {
+              final pre = locate(step['ifMissing']);
+              if (pre != null) action(pre);
+            }
             await Future<void>.delayed(const Duration(milliseconds: 160));
           }
           throw StateError('Screen unavailable');

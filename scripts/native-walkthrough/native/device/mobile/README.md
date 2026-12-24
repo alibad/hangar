@@ -61,4 +61,8 @@ bash compile.sh "$RUN" stack
 bash refresh.sh "$RUN" stack
 ```
 
+When an app gains native plugins, build new debug hosts from its `tool/hangar/main.dart` and delete `$RUN/mobile/<key>/Runner.app` before `refresh.sh`, which otherwise keeps the old iOS host.
+
+Early Set has six chapters and three roles. The others have four chapters and two roles.
+
 Use the key for the target app. Recompile Doit for Android with `PLATFORM=android-arm64 bash compile.sh "$RUN" doit` before refresh. The separate Swift build uses `device/relink.sh` from the native directory. The Kotlin build uses `build-handstand.sh` after syncing the edited sources to its private host. Narration is prepared locally through the configured Narrate studio. No hosted workflow or store signing is involved.
