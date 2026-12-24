@@ -1,0 +1,7 @@
+{
+  "example.com": {
+    "name": "Example",
+    "report": "https://example.com/api/admin/funnel",
+    "keyEnv": "FUNNEL_KEY_EXAMPLE"
+  }
+}

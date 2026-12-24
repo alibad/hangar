@@ -16,10 +16,11 @@ import { ConnectAnalytics } from "./connect-analytics";
 import { productArt } from "@/lib/product-art";
 import { ProductSurface, ProductEmblem, Tile, compact, change } from "./product-surface";
 import "./products.css";
+import RealPeople from "./real-people";
 import AssessmentExperiments from "./assessment-experiments";
 
-type Filter = "focus" | "attention" | "all" | "quiet" | "distribution" | "plan";
-const FILTERS: Filter[] = ["plan", "focus", "attention", "all", "quiet", "distribution"];
+type Filter = "focus" | "attention" | "all" | "quiet" | "distribution" | "plan" | "people";
+const FILTERS: Filter[] = ["plan", "people", "focus", "attention", "all", "quiet", "distribution"];
 const FILTER_KEY = "hangar-products-filter";
 const INBOX_SHOWN = 6;
 
@@ -372,7 +373,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     if (f !== filter) {
       for (const key of ["view", "campaign", "setup", "episode", "series", "review"]) url.searchParams.delete(key);
     }
-    if (f === "distribution" || f === "plan") url.searchParams.set("products", f);
+    if (f === "distribution" || f === "plan" || f === "people") url.searchParams.set("products", f);
     else url.searchParams.delete("products");
     window.history.replaceState(window.history.state, "", url);
     try { localStorage.setItem(FILTER_KEY, f); } catch { /* this visit only */ }
@@ -385,7 +386,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     return { focus: all.filter(p => targets.get(p.id)?.inFocus),
       attention: all.filter((p) => p.attention > 0), all: all.filter((p) => !p.quiet), quiet: all.filter((p) => p.quiet) };
   }, [data, targets]);
-  const shown = filter === "distribution" || filter === "plan" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
+  const shown = filter === "distribution" || filter === "plan" || filter === "people" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
   const canSetPriority = atlas !== null && !atlasError && !savingPriority;
   async function star(p: Product, on: boolean) {
     const target = targets.get(p.id);
@@ -423,19 +424,19 @@ export default function ProductsView({ active }: { active: boolean }) {
     </header>
 
     <div className="pr-filters" role="group" aria-label="Which products">
-      {([["plan", "Portfolio plan", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
+      {([["plan", "Portfolio plan", null], ["people", "Real people", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
         <button key={id} type="button" aria-pressed={filter === id} className={id === "focus" ? "is-focus" : undefined} onClick={() => choose(id)}>{id === "focus" && <Star size={13} aria-hidden="true" />}{label}{n != null && <small>{n}</small>}</button>)}
     </div>
     {tours?.error && <p className="pr-error" role="status"><AlertTriangle size={16} />App tours are not available. {tours.error}</p>}
     {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
     {atlasError && ["all", "quiet", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
 
-    {(!hideConnect && (filter !== "distribution" && filter !== "plan" || setupAnalytics)) && <div ref={connectRef}>
+    {(!hideConnect && (filter !== "distribution" && filter !== "plan" && filter !== "people" || setupAnalytics)) && <div ref={connectRef}>
       <ConnectAnalytics state={a} open={setupAnalytics} result={analyticsResult} distribution={filter === "distribution"}
         onOpen={openAnalytics} onClose={() => { setHideConnect(true); setSetupAnalytics(false); }}
         onRefresh={() => void load(true)} />
     </div>}
-    {filter !== "distribution" && filter !== "plan" && <>
+    {filter !== "distribution" && filter !== "plan" && filter !== "people" && <>
     <div className="pr-tiles">
       <Tile tone="new" icon={<MessageSquare size={18} />} value={`${t.feedbackWeek}`} label="new feedback this week" sub={`${t.feedbackOpen} open in all`} />
       <Tile tone="people" icon={<Users size={18} />} value={t.usersWeek != null ? compact(t.usersWeek) : "–"} label="people this week"
@@ -456,6 +457,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     </>}
     {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data} onClose={() => setPickingPriorities(false)} />}
     {filter === "plan" ? <PortfolioPlan data={data} atlas={atlas} atlasError={atlasError} onPriorities={() => setPickingPriorities(true)} />
+      : filter === "people" ? <RealPeople />
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;

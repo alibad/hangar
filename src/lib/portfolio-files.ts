@@ -4,7 +4,7 @@ import type { PortfolioData } from "./portfolio-data-shared";
 
 export const emptyPortfolio = (): PortfolioData => ({
   distribution: {}, groups: [], editions: {}, monitoring: {}, seo: {}, starters: {}, tours: {}, operations: {}, outreach: {},
-  campaigns: [], funnel: null, brands: {}, rollout: {}, challenges: {}, pilots: [], marks: {}, accounts: { aliases: {}, observations: [] },
+  campaigns: [], funnel: null, people: {}, brands: {}, rollout: {}, challenges: {}, pilots: [], marks: {}, accounts: { aliases: {}, observations: [] },
 });
 
 /** Which file in the portfolio folder holds each part. */
@@ -20,6 +20,7 @@ export const portfolioFiles: Record<keyof PortfolioData, string> = {
   outreach: "product-outreach.json",
   campaigns: "product-campaigns.json",
   funnel: "product-funnel.json",
+  people: "product-people.json",
   brands: "instagram-brands.json",
   rollout: "instagram-rollout.json",
   challenges: "instagram-challenges.json",
