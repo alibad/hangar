@@ -655,7 +655,9 @@ async function mount(D, css, zipSync) {
         throw Error("Unexpected path " + location.pathname);
       }
       for (const step of s.prepare ||
-        (s.ifMissing && !locate(s.target) ? s.ifMissing : [])) {
+        (s.ifMissing && !locate(s.target) && !(s.already && locate(s.already))
+          ? s.ifMissing
+          : [])) {
         let el = await find(step, n);
         if (epoch !== n) return;
         await wait(350);
@@ -753,7 +755,7 @@ async function mount(D, css, zipSync) {
             await wait(180);
             if (n !== epoch) return;
             if (s.expect) {
-              const result = await find(s.expect, n, 10000);
+              const result = await find(s.expect, n, s.wait || 10000);
               if (n !== epoch) return;
               point(result);
             }
