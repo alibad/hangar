@@ -10,6 +10,7 @@ const rules = [
   ["provider credential", /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/],
   ["personal home path", /(?:[A-Z]:[\\/]+Users[\\/]+(?!Public\b|Default\b|example\b|user\b|you\b)[\w.-]+|\/Users\/(?!example\b|user\b|you\b)[\w.-]+)[\\/]/i],
   ["private network identity", /[\w.-]+\.ts\.net\b/],
+  ["real admin address", /https?:\/\/(?![\w.-]*(?:\.example|\blocalhost|127\.0\.0\.1)[:/])[\w.-]+\.[a-z]{2,}(?::\d+)?\/admin\b/i],
 ];
 const privatePath = /(^|\/)(?:var|\.atlas|archive|generated|screenshots|\.vercel|\.claude(?!\/skills\/)|\.codex)(\/|$)|(^|\/)\.env(?:\.(?!example$|sample$)[^/]*)?$|(^|\/)service-commands\.json$|^config\/(?:product|instagram|edition)-[^/]*\.json$|^public\/instagram\/|^scripts\/native-walkthrough\/(?:apps\.json$|native\/guides\/)/;
 const findings = new Set();
@@ -42,4 +43,4 @@ for (const path of git("ls-files", "--others", "--exclude-standard").trim().spli
   }
 }
 if (findings.size) { console.error([...findings].join("\n")); process.exitCode = 1; }
-else console.log("PASS: outgoing commits and working source contain no matched credentials, portfolio text, personal home paths, or private runtime files. Review screenshots and prose separately.");
+else console.log("PASS: outgoing commits and working source contain no matched credentials, portfolio text, admin addresses, personal home paths, or private runtime files. Review screenshots and prose separately.");
