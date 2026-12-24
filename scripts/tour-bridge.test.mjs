@@ -24,7 +24,7 @@ const APP = 4123, SECRET = 5432;
  * Two computers in one process. The far one has a tour library and one app. Both use the same port numbers in life, which
  * one machine cannot do, so the far computer's real ports differ and `far` maps the numbers it is asked for.
  */
-async function computers(t, { caller = async () => ({ name: "Desk-PC" }), idle } = {}) {
+async function computers(t, { caller = async () => ({ name: "Desk-PC" }), idle, own } = {}) {
   const seen = [];
   const library = createServer((req, res) => {
     seen.push({ method: req.method, url: req.url, headers: req.headers });
@@ -52,7 +52,7 @@ async function computers(t, { caller = async () => ({ name: "Desk-PC" }), idle }
   const gate = { host: "127.0.0.1", port: await listen(server) };
 
   let source = { id: "travel-mac", name: "Travel Mac" };
-  const bridge = createTourBridge({ port: near.library, idle, source: async () => source,
+  const bridge = createTourBridge({ port: near.library, idle, own: own ? near.app : undefined, source: async () => source,
     dial: (_, port) => dialGate(gate, port === near.app ? far[APP] : port) });
   t.after(() => { bridge.stop(); server.close(); server.closeAllConnections(); for (const s of [library, app]) { s.close(); s.closeAllConnections(); } });
   return { bridge, near, far, gate, server, seen, app, forget: () => { source = null; }, host: { host: `127.0.0.1:${near.library}` } };
@@ -123,6 +123,15 @@ test("a port another program uses is left to it, and the page says which", async
   assert.equal(boot.status, 409);
   assert.match(boot.body.toString(), new RegExp(`port ${near.app}, and another program on this computer`));
   assert.equal((await ask(near.app, "/")).body.toString(), "my own work");
+});
+
+test("Hangar's own tour plays in the Hangar here, not in the far one", async t => {
+  const { bridge, near, host } = await computers(t, { own: true });
+  await bridge.ensure();
+  const hangar = createServer((req, res) => res.end("this Hangar"));
+  await listen(hangar, near.app); t.after(() => { hangar.close(); hangar.closeAllConnections(); });
+  assert.equal((await ask(near.library, "/boot/stack", { method: "POST", headers: host })).status, 204);
+  assert.equal((await ask(near.app, "/")).body.toString(), "this Hangar");
 });
 
 test("an app's port closes when its tour has been quiet, and a sign of life opens it again", async t => {

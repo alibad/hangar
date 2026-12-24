@@ -105,6 +105,8 @@ export type BridgeDeps = {
   dial(source: TourSource, port: number): Promise<Socket>;
   /** Close an app's port after this long without a connection or a sign of life from its tour. */
   idle?: number;
+  /** Hangar's own port. The tour of Hangar itself plays in the Hangar on this computer, which has it built in. */
+  own?: number;
   /** The library's port here. Replaceable under test. */
   port?: number;
 };
@@ -187,6 +189,7 @@ export function createTourBridge(deps: BridgeDeps) {
   async function openTour(source: TourSource, id: string): Promise<string> {
     if (!known?.ports[id] || Date.now() - known.at > 60000) known = { at: Date.now(), ports: readTourPorts(await read(source, "/ports.json")) };
     for (const appPort of known.ports[id] || []) {
+      if (appPort === deps.own) continue;
       const problem = await openApp(source, appPort);
       if (problem) return problem;
     }

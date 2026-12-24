@@ -61,7 +61,7 @@ async function source(): Promise<TourSource | null> {
 // The bridge outlives a reload of this module in development, so it is kept on the process.
 const held = globalThis as unknown as { hangarTourBridge?: TourBridge };
 function bridge(): TourBridge {
-  return held.hangarTourBridge ||= createTourBridge({ source, dial });
+  return held.hangarTourBridge ||= createTourBridge({ source, dial, own: HANGAR_PORT });
 }
 
 /** Keep the tours of a paired computer open here for as long as Hangar runs. */

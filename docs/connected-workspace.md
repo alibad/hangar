@@ -138,7 +138,8 @@ and each app has a port of its own. Hangar opens those same loopback ports on th
 computer you sit at and carries what arrives through the other computer's gate,
 unchanged (`src/lib/tour-bridge.ts`). An app's port opens when its tour starts and
 closes after 30 minutes without use. A port that another program already uses is
-left alone, and the tour says which one it needs.
+left alone, and the tour says which one it needs. The tour of Hangar itself plays in
+the Hangar on the computer you sit at.
 
 The gate asks Tailscale who is calling first, as for everything else. It then
 connects only to the tour library and to the ports that library lists in
