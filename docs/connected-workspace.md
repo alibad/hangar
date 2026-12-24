@@ -73,8 +73,8 @@ machine's Tailscale address and nothing else. For every request it asks
 Tailscale who owns the calling address and refuses anyone who is not a computer
 signed in to **your own account**: no shared-in devices, no tagged servers, no
 other member of the network. It passes on only what a paired Hangar asks for
-(machine status, the model list, a prompt to a model, and the project and
-session operations listed in `src/lib/fleet-policy.ts`), never the rest of
+(machine status, the model list, a prompt to a model, app tours, and the project
+and session operations listed in `src/lib/fleet-policy.ts`), never the rest of
 Hangar's API, and it forwards none of the caller's headers. Hangar connects out
 to a Tailscale address only while Tailscale is up and still lists that address
 as one of your computers. Tailscale encrypts the traffic between the two.
@@ -113,6 +113,33 @@ connections" is on in Tailscale's preferences.
 
 `node --test scripts/tailnet.test.mjs` covers the rules and the gate with a
 made-up Tailscale. It cannot prove two real computers reach each other.
+
+### App tours from another machine
+
+App tours ([scripts/native-walkthrough](../scripts/native-walkthrough/README.md))
+run inside local builds of the apps, so they live on one computer. A computer
+without tours that is paired over Tailscale with one that has them gets the same
+**Tours** button in the header and in Products. Nothing is copied or configured:
+Hangar finds the paired computer that has tours and remembers it in
+`var/tours-from.json`.
+
+Every address in a tour is a loopback address: the library is `127.0.0.1:3370`,
+and each app has a port of its own. Hangar opens those same loopback ports on the
+computer you sit at and carries what arrives through the other computer's gate,
+unchanged (`src/lib/tour-bridge.ts`). An app's port opens when its tour starts and
+closes after 30 minutes without use. A port that another program already uses is
+left alone, and the tour says which one it needs.
+
+The gate asks Tailscale who is calling first, as for everything else. It then
+connects only to the tour library and to the ports that library lists in
+`/ports.json`. Phones are refused.
+
+The computer with the tours has to be awake. While a tour is open, a Mac is kept
+from falling asleep on its own, but a closed lid still puts it to sleep. The iPhone
+and Android tours start on that computer's screen, so they are not offered from
+another one. An SSH tunnel does not carry tours.
+
+`node --test scripts/tour-bridge.test.mjs` covers the bridge and the gate.
 
 ### With an SSH tunnel
 

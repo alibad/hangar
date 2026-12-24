@@ -10,6 +10,12 @@ The guide keeps the active session in sessionStorage, stores preferences and a c
 
 English and Arabic narration use Ali’s local Narrate profile. Captions, chapters, full screen, minimized controls, film playback and downloads are available in the player. The app's own language settings are independent. The five motion recordings cover System Designer, Stack Quest, Early Set, Scribe Quest and Calendar Clarity. Other films cut between captured app states. Live mode drives real pages and controls in all cases.
 
+## From another computer
+
+A computer paired with this one over Tailscale plays the browser tours and films too, from its own Hangar and at the same addresses. Hangar carries the library and each app's port across. See [App tours from another machine](../../docs/connected-workspace.md#app-tours-from-another-machine).
+
+An app whose page calls other local ports, such as a Firebase emulator or a local API, needs them listed in its launch file: `"ports": [19099, 18082]`. The broker answers `/ports.json` with every app's ports, and no other port is carried.
+
 ## Coverage on this Mac
 
 The active walkthrough inventory includes 35 apps, 106 browser tours and 142 chapters. Each overview includes all of the app's chapters. Roles open shorter paths through relevant chapters. RTS AI Play is grouped under RTS AI. Cold Club, Queens Gymnastics and Sugar Rush QA were paused in the rollout list. Walkthrough Studio is outside the list.

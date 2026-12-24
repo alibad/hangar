@@ -7,7 +7,8 @@ import { PlayCircle, RefreshCw, Server } from "lucide-react";
 import { CommandPalette, type ConsoleTab } from "@/components/command-palette";
 import { ThemePicker } from "@/components/theme-picker";
 import { useTheme } from "@/components/theme-provider";
-import { getHost, getHostId } from "@/lib/host";
+import { getHost } from "@/lib/host";
+import { TOURS_URL, useTours } from "@/lib/use-tours";
 
 type Props = {
   machineCapacity: ReactNode;
@@ -49,6 +50,7 @@ export default function ConsoleHeader({
   // resolved at build time into NEXT_PUBLIC_HOST_ID.
   const machine = hostName || getHost().name;
   const { theme, toggle } = useTheme();
+  const tours = useTours();
   return (
     <>
     <header className="console-header sticky top-0 z-30 border-b border-gray-800 bg-gray-950/90 backdrop-blur-xl">
@@ -63,10 +65,10 @@ export default function ConsoleHeader({
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
           {machineCapacity}
-          {getHostId() === "b5" && (
-            <a href="http://127.0.0.1:3370/" target="_blank" rel="noreferrer"
+          {tours?.listening && (
+            <a href={TOURS_URL} target="_blank" rel="noreferrer"
               className="hidden h-9 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-xs font-medium text-gray-200 transition hover:border-gray-500 hover:text-gray-100 md:inline-flex"
-              aria-label="Open app tours" title="Open app tours">
+              aria-label="Open app tours" title={tours.from ? `Open app tours, playing from ${tours.from.name}` : "Open app tours"}>
               <PlayCircle className="h-4 w-4" aria-hidden="true" />Tours
             </a>
           )}

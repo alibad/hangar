@@ -1,5 +1,6 @@
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect } from "node:net";
+import type { Duplex } from "node:stream";
 
 /**
  * The gate: the one door into this Hangar from the owner's other computers.
@@ -21,6 +22,8 @@ export type GateDeps = {
   pair(ip: string, body: unknown, caller: GateCaller): Promise<unknown>;
   /** This machine's own Hangar, on loopback. */
   upstream: { host: string; port: number };
+  /** Connect one of the owner's computers to an app tour on this one (tour-bridge.ts). Decides which ports itself. */
+  tours?(target: string, socket: Duplex, head: Buffer): Promise<void>;
 };
 
 const LIMIT = 65536;
@@ -108,12 +111,28 @@ async function handle(deps: GateDeps, req: IncomingMessage, res: ServerResponse)
 }
 
 export function createGate(deps: GateDeps): Server {
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     handle(deps, req, res).catch(() => {
       if (res.headersSent) res.destroy();
       else send(res, 502, { error: "This Hangar is not answering." });
     });
   });
+  // Tours. The same question comes first: is this the owner's own computer? A phone cannot play them.
+  const tours = new Set<Duplex>();
+  server.on("connect", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    tours.add(socket);
+    socket.on("close", () => tours.delete(socket));
+    socket.on("error", () => socket.destroy());
+    req.socket.setKeepAlive(true, 20000);
+    deps.caller(remote(req)).catch(() => null).then(caller => {
+      if (caller && !caller.phone && deps.tours) return deps.tours(req.url || "", socket, head);
+      socket.end(`HTTP/1.1 ${caller ? "404 Not Found" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    }).catch(() => socket.destroy());
+  });
+  // Node hands these connections over and forgets them, so closing the gate has to end them too.
+  const closeAll = server.closeAllConnections.bind(server);
+  server.closeAllConnections = () => { closeAll(); for (const socket of tours) socket.destroy(); };
+  return server;
 }
 
 // ── Keeping the gate open ─────────────────────────────────────────────────────────────────────────────────────────────

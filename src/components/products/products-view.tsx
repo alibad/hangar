@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
 import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
-import { getHostId } from "@/lib/host";
+import { TOURS_URL, useTours } from "@/lib/use-tours";
 import { own } from "@/lib/portfolio-data-shared";
 import { MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
 import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges, type Plans,
@@ -112,12 +112,12 @@ function StarButton({ product: p, starred, onStar }: { product: Product; starred
   </button>;
 }
 
-/** A product's tours: a key in this Mac's tour library (127.0.0.1:3370, which only runs on b5), or the address of the
- *  product's own walkthroughs page (an admin page with live tours and films), which opens from any machine. */
-function tourLink(tour: string | undefined): string | undefined {
+/** A product's tours: a key in the tour library, when this computer can open it (its own or a paired computer's), or the
+ *  address of the product's own walkthroughs page (an admin page with live tours and films), which opens from any machine. */
+function tourLink(tour: string | undefined, library: boolean): string | undefined {
   if (!tour) return undefined;
   if (/^https?:\/\//.test(tour)) return tour;
-  return getHostId() === "b5" ? `http://127.0.0.1:3370/open/${encodeURIComponent(tour)}` : undefined;
+  return library ? `${TOURS_URL}open/${encodeURIComponent(tour)}` : undefined;
 }
 
 function ProductCard({ product: p, tour, logos, open, onToggle, starred, onStar }: { product: Product; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
@@ -293,6 +293,7 @@ export default function ProductsView({ active }: { active: boolean }) {
   const [pickingPriorities, setPickingPriorities] = useState(false);
   const [analyticsResult, setAnalyticsResult] = useState<"connected" | "denied" | "failed" | null>(null);
   const { logos, atlas, atlasError, reload: reloadAtlas } = useRepoLogos(active);
+  const tours = useTours();
   const productAttention = atlas?.productAttention;
   const poll = useRef<number | null>(null);
   const connectRef = useRef<HTMLDivElement>(null);
@@ -414,7 +415,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     <header className="pr-head">
       <h2>Products</h2>
       <span className="pr-head-side">
-        {getHostId() === "b5" && <a className="pr-priorities" href="http://127.0.0.1:3370/" target="_blank" rel="noreferrer" title="Local interactive walkthroughs"><Play size={15} aria-hidden="true" />Tour library</a>}
+        {tours?.listening && <a className="pr-priorities" href={TOURS_URL} target="_blank" rel="noreferrer" title={tours.from ? `Interactive walkthroughs, playing from ${tours.from.name}` : "Local interactive walkthroughs"}><Play size={15} aria-hidden="true" />Tour library</a>}
         <button type="button" className="pr-priorities" onClick={() => setPickingPriorities(true)}><Star size={15} aria-hidden="true" />Pick priorities</button>
         <small title={new Date(data.generatedAt).toLocaleString()}>{data.refreshing ? "Updating…" : `Updated ${age(data.generatedAt)} ago`}</small>
         <button type="button" className="pr-icon" onClick={() => { reloadAtlas.current(); void load(true); }} disabled={data.refreshing} aria-label="Read again" title="Refresh product data and World islands"><RefreshCw size={16} className={data.refreshing ? "is-spinning" : ""} /></button>
@@ -425,6 +426,7 @@ export default function ProductsView({ active }: { active: boolean }) {
       {([["plan", "Portfolio plan", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
         <button key={id} type="button" aria-pressed={filter === id} className={id === "focus" ? "is-focus" : undefined} onClick={() => choose(id)}>{id === "focus" && <Star size={13} aria-hidden="true" />}{label}{n != null && <small>{n}</small>}</button>)}
     </div>
+    {tours?.error && <p className="pr-error" role="status"><AlertTriangle size={16} />App tours are not available. {tours.error}</p>}
     {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
     {atlasError && ["all", "quiet", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
 
@@ -457,7 +459,7 @@ export default function ProductsView({ active }: { active: boolean }) {
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;
-          return <ProductCard key={p.id} product={p} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id))} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
+          return <ProductCard key={p.id} product={p} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id), !!tours?.listening)} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
             starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
         }} />}
   </div>;

@@ -17,6 +17,8 @@ export async function register() {
     // usually connects after the console has started. It must never stop the console from starting.
     if (process.env.NEXT_PUBLIC_HANGAR_RUNTIME !== "hosted" && !process.env.VERCEL) {
       await import("./lib/tailnet").then(tailnet => tailnet.keepGate()).catch(() => { /* Machines shows why. */ });
+      // App tours that live on a paired computer open here at the same local addresses as there.
+      await import("./lib/tours").then(tours => tours.keepTours()).catch(() => { /* Products shows why. */ });
     }
     await import("./lib/mobile-relay").then(relay => relay.ensureRelay()).catch(() => {});
   }
