@@ -52,3 +52,17 @@ node live.cjs "$RUN" system
 The verifier advances a short audio clock to check the full control sequence. The live test uses the authored audio, checks takeover and rejoin, and requests an Arabic film and a download. For script changes use speech.py with the runtime path to generate missing clips, record.cjs with the runtime and app key for motion capture, then films.py with the runtime path. Keep recordings and the personal voice assets in the private runtime. Tests do not establish listening approval.
 
 See [mobile setup and verification](native/device/mobile/README.md) for the dedicated simulator and emulator, the eight mobile app builds and the takeover checks.
+
+## Show the tours in an app's own admin
+
+`publish.cjs` copies an app's films, captions, narration and, for a static build, the guided app copy to a private Vercel Blob store. An app's admin reads them from there through a route that checks for an admin on every request. Each app has one folder, named by its key in apps.json, with a `manifest.json` that lists its tours. A new recording appears in the admin once it is published. The app itself is not changed or deployed.
+
+```sh
+cd scripts/native-walkthrough/native
+node publish.cjs --dry-run system
+node publish.cjs system
+```
+
+Set it up once on the computer that records. Create a private store and a Vercel project with nothing else in it, and connect the two for development only. Then link `var/walkthrough-store` to that project and run `npm i @vercel/blob` there. The script asks the Vercel login for a short-lived credential each time and saves none.
+
+A static build plays inside the admin page. The player finds its files through `window.hqTour`, which the published page sets. An app whose tour needs a local server or emulator gets its films there, and its live tour keeps opening on the computer that runs it. Publish only recordings made with sample data.

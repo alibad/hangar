@@ -1,7 +1,11 @@
 // Bundle this module into the owning app. No iframe, model emulation, or account writes.
 async function mount(D, css, zipSync) {
+  // An app's own admin can serve its guided copy from its own address. That page
+  // sets hqTour: the folder of the app copy, and the one with narration and films.
+  // Everywhere else the guide runs only on this computer.
+  const hosted = window.hqTour;
   if (
-    !["localhost", "127.0.0.1"].includes(location.hostname) ||
+    (!hosted && !["localhost", "127.0.0.1"].includes(location.hostname)) ||
     document.querySelector("hq-app-tour")
   )
     return;
@@ -9,7 +13,12 @@ async function mount(D, css, zipSync) {
     K = "hq:native:" + id,
     active = "hq:active",
     base = "http://127.0.0.1:3370/",
-    media = base + "media/" + id + "/";
+    media = hosted ? hosted.media : base + "media/" + id + "/";
+  const at = (path) => {
+    const url = new URL((hosted ? hosted.app : "") + path, location.origin);
+    if (hosted) url.pathname = url.pathname.replace(/\/$/, "");
+    return url;
+  };
   const read = (store, k, d) => {
     try {
       return JSON.parse(store.getItem(k)) ?? d;
@@ -121,7 +130,7 @@ async function mount(D, css, zipSync) {
       scene: scene().label,
     });
   const jumpURL = (i, autoplay = false) => {
-    const url = new URL(D.scenes[order()[i]].path, location.origin);
+    const url = at(D.scenes[order()[i]].path);
     url.searchParams.set("walkthrough", id);
     url.searchParams.set("tour", state.role);
     url.searchParams.set("lang", state.lang);
@@ -247,7 +256,8 @@ async function mount(D, css, zipSync) {
         '</h1><div class="row wrap">' +
         btn("start", "▶ &nbsp;" + t("Play live", "تشغيل حيّ"), "primary") +
         btn("film", t("Watch film", "شاهد الفيلم")) +
-        ([
+        (!hosted &&
+        [
           "handstand",
           "doit",
           "stack",
@@ -278,11 +288,14 @@ async function mount(D, css, zipSync) {
         ) +
         '</p><div class="steps">' +
         steps() +
-        '</div><div class="row between wrap action"><a href="' +
-        base +
-        '" target="_blank" rel="noopener">' +
-        t("← All apps", "كل التطبيقات →") +
-        "</a>" +
+        '</div><div class="row between wrap action">' +
+        (hosted
+          ? ""
+          : '<a href="' +
+            base +
+            '" target="_blank" rel="noopener">' +
+            t("← All apps", "كل التطبيقات →") +
+            "</a>") +
         btn("download", t("Downloads", "التنزيلات")) +
         btn("voice", speakerName()) +
         "</div></section></div>",
@@ -535,7 +548,7 @@ async function mount(D, css, zipSync) {
     if (n === epoch) throw Error("Missing " + JSON.stringify(key));
   }
   function routeMatches(path) {
-    const u = new URL(path, location.origin),
+    const u = at(path),
       here = new URL(location.href);
     return (
       here.pathname.replace(/\/$/, "") === u.pathname.replace(/\/$/, "") &&
@@ -584,7 +597,12 @@ async function mount(D, css, zipSync) {
     stop();
     host.dataset.status = "error";
     dock(
-      audio.error
+      audio.error && hosted
+        ? t(
+            "Narration unavailable. Reload the page, then press Play.",
+            "التعليق الصوتي غير متاح. أعد تحميل الصفحة ثم اضغط تشغيل.",
+          )
+        : audio.error
         ? t(
             "Narration unavailable. Check Hangar Tours and press Play to retry.",
             "التعليق الصوتي غير متاح. تأكد من تشغيل مكتبة الجولات ثم اضغط تشغيل للمحاولة مجددًا.",
@@ -642,11 +660,11 @@ async function mount(D, css, zipSync) {
     host.dataset.step = String(order()[i]);
     if (!arrived && (!routeMatches(s.path) || s.reload || reset)) {
       storeMode("arrive");
-      const u = new URL(s.path, location.origin);
+      const u = at(s.path);
       if (u.pathname === location.pathname && u.search === location.search) {
         history.replaceState(history.state, "", u);
         location.reload();
-      } else location.assign(s.path);
+      } else location.assign(u);
       return;
     }
     dock(t("Opening the next chapter…", "جارٍ فتح الفصل…"));
@@ -787,6 +805,7 @@ async function mount(D, css, zipSync) {
     }
   }
   const pulse = () =>
+    hosted ||
     fetch(base + "pulse/" + id, { cache: "no-store" }).catch(() => {});
   pulse();
   const heartbeat = setInterval(pulse, 120000);

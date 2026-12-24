@@ -26,13 +26,10 @@ function guide(id) {
   }
   return { id, brand: apps[id][1], ...data };
 }
-function bundle(id) {
+function code(id) {
   const esbuild = require(
     path.resolve(__dirname, "../../../../../inner_quest/node_modules/esbuild"),
   );
-  const dest = spec(id).public;
-  if (!dest) throw Error("Missing destination " + id);
-  const file = path.join(dest, "hq-tour.js");
   const src = (n) => fs.readFileSync(path.join(__dirname, n), "utf8");
   const contents =
     "import {zipSync} from 'fflate';\n" +
@@ -42,20 +39,26 @@ function bundle(id) {
     "," +
     JSON.stringify(src("control.css")) +
     ",zipSync)";
-  const code = esbuild.buildSync({
+  return esbuild.buildSync({
     stdin: { contents, resolveDir: __dirname },
     format: "iife",
     minify: true,
     bundle: true,
     write: false,
   }).outputFiles[0].contents;
+}
+function bundle(id) {
+  const dest = spec(id).public;
+  if (!dest) throw Error("Missing destination " + id);
+  const file = path.join(dest, "hq-tour.js"),
+    script = code(id);
   fs.mkdirSync(dest, { recursive: true });
-  if (!fs.existsSync(file) || !fs.readFileSync(file).equals(code)) {
-    fs.writeFileSync(file + ".tmp", code);
+  if (!fs.existsSync(file) || !fs.readFileSync(file).equals(script)) {
+    fs.writeFileSync(file + ".tmp", script);
     fs.renameSync(file + ".tmp", file);
   }
 }
-module.exports = { guide, bundle };
+module.exports = { guide, code, bundle };
 if (require.main === module)
   for (const id of process.argv.length > 2
     ? process.argv.slice(2)
