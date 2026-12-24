@@ -1,5 +1,8 @@
 node_modules/
 .next/
+# The two builds scripts/start-console.ps1 alternates between on Windows.
+/.next-a/
+/.next-b/
 .env.local
 .env
 /generated/

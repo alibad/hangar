@@ -8,6 +8,8 @@ import { changePeer, peers } from "./fleet";
 import { GATE_PORT, gateAllows, isTailnetIp, peerId, tailscaleInstall, validatePeer } from "./fleet-policy";
 import { createGate, createGateKeeper, type GateCaller, type GateKeeper, type GateStatus } from "./tailnet-gate";
 import { tailnet, tailnetWhois } from "./tailnet-cli";
+import { carryTours } from "./tour-bridge";
+import { tourPorts } from "./tours";
 
 /**
  * Pairing the owner's computers over Tailscale: whether this one lets the others in, which of them run Hangar, and
@@ -38,7 +40,8 @@ function keeper(): GateKeeper {
   held.hangarGateKeeper = createGateKeeper({
     wanted: visible,
     address: async () => { const net = await tailnet(); return net.state === "running" && net.self ? net.self.ip : null; },
-    create: () => createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT } }),
+    create: () => createGate({ caller: tailnetWhois, decide: gateAllows, pair: acceptPair, upstream: { host: "127.0.0.1", port: HANGAR_PORT },
+      tours: carryTours(tourPorts) }),
     port: GATE_PORT,
   });
   return held.hangarGateKeeper;

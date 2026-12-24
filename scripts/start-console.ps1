@@ -19,11 +19,40 @@
   the desktop task runs exits at once, and a desktop copy that finds :8003 held
   by anything else says so and exits, as before.
 
+  A FIXED BUILD, NOT THE DEV SERVER. The console serves a production build of
+  the checkout's commit, so a pull changes nothing until the next build and
+  restart. There are two build folders, .next-a and .next-b, and a build always
+  goes into the one that is not being served, so building never disturbs a
+  running console. var/console-build.json records:
+
+    active         the folder of the last good build
+    commit         the commit that build was made from
+    lock           hash of package-lock.json at the last npm install
+    serving        the folder the running console uses ('' for the dev server)
+    servingCommit  the commit of that build
+    lastFailed     a commit whose build failed; not tried again without -Force
+
+  Every start builds first when HEAD is not the active build's commit. If that
+  build fails, the console starts from the last good one. With no good build at
+  all it falls back to npm run dev, so Hangar is still up. The output of the
+  latest build is in var/console-build.log: console.log cannot take it, because
+  a running console keeps that file open.
+
+  var/console-build.lock is held open while a copy builds and picks its folder.
+  At sign-in the hidden and the desktop copy can both want to build; the second
+  waits and then finds the build already made.
+
+  -BuildOnly  does the build step and exits: 0 when the active build is up to
+              date, 1 when it is not. Safe while a console is serving.
+  -Force      builds even if this commit is already built or failed before.
+
+  To update after a pull: scripts\restart-console.ps1
+
   Two problems the launcher solves as well.
 
-  1) NO LOG. The task ran `npm run dev` with no redirection, so the dev server's
-     output went nowhere. When the console disappeared there was nothing to read
-     and the cause could only be inferred from process ancestry.
+  1) NO LOG. The task ran npm with no redirection, so the server's output went
+     nowhere. When the console disappeared there was nothing to read and the
+     cause could only be inferred from process ancestry.
 
   2) SESSION-OWNED LIFETIME. The console kept dying because agent sessions
      started it with `npm run dev`, which puts the dev server inside that
@@ -34,7 +63,7 @@
 
      Start it with:  Start-ScheduledTask -TaskName "BeTenshi Console (desktop)"
                      (or "BeTenshi Console" for the hidden copy)
-     Never with:     npm run dev
+     Never with:     npm run dev or npm start
 
   Runs npm in the foreground (the hidden copy waits on it) so Task Scheduler
   watches the real process rather than a launcher that exits immediately.
@@ -47,6 +76,8 @@
   ANSI, and a UTF-8 dash decodes into a run containing a curly quote, which
   silently terminates a string literal. (Same trap as start-qwen-watchdog.ps1.)
 #>
+param([switch]$BuildOnly, [switch]$Force)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -54,6 +85,9 @@ Set-Location $root
 $varDir = Join-Path $root 'var'
 if (-not (Test-Path $varDir)) { New-Item -ItemType Directory -Path $varDir | Out-Null }
 $log = Join-Path $varDir 'console.log'
+$buildLog = Join-Path $varDir 'console-build.log'
+$stateFile = Join-Path $varDir 'console-build.json'
+$npmCmd = "$env:ProgramFiles\nodejs\npm.cmd"
 
 $hiddenTask = 'BeTenshi Console'
 $desktopTask = 'BeTenshi Console (desktop)'
@@ -67,6 +101,7 @@ if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {
 
 function Write-Log([string]$msg) {
   $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
+  if ($BuildOnly) { Write-Host $line }
   for ($i = 0; $i -lt 5; $i++) {
     try { Add-Content -Path $log -Value $line -Encoding utf8 -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 300 }
   }
@@ -96,6 +131,125 @@ function Stop-HiddenLeftovers {
   return $left.Count
 }
 
+# --- The build step ----------------------------------------------------------
+
+function Read-BuildState {
+  $s = @{ active = ''; commit = ''; lock = ''; serving = ''; servingCommit = ''; lastFailed = '' }
+  try {
+    $json = Get-Content $stateFile -Raw -ErrorAction Stop | ConvertFrom-Json
+    foreach ($k in @($s.Keys)) { $s[$k] = [string]$json.$k }
+  } catch { }  # missing or unreadable: as if nothing had been built yet
+  return $s
+}
+
+# Reads, changes and writes in one go, and swaps the file in whole.
+function Set-BuildState([hashtable]$change) {
+  $s = Read-BuildState
+  foreach ($k in $change.Keys) { $s[$k] = $change[$k] }
+  $out = [ordered]@{}
+  foreach ($k in 'active', 'commit', 'lock', 'serving', 'servingCommit', 'lastFailed') { $out[$k] = $s[$k] }
+  $out | ConvertTo-Json | Set-Content "$stateFile.tmp" -Encoding ascii
+  Move-Item "$stateFile.tmp" $stateFile -Force
+}
+
+# Next writes BUILD_ID near the end of a build and clears it when one starts, so
+# a folder without it is no build or half of one.
+function Test-Build([string]$dir) {
+  ('.next-a', '.next-b') -contains $dir -and (Test-Path (Join-Path $root "$dir\BUILD_ID"))
+}
+
+function Get-Short([string]$commit) { if ($commit) { $commit.Substring(0, [Math]::Min(8, $commit.Length)) } else { 'unknown' } }
+
+# cmd.exe owns the redirection so PowerShell never turns npm's stderr into a
+# terminating NativeCommandError -- Next writes ordinary warnings there.
+function Invoke-NpmLogged([string]$arguments) {
+  & cmd.exe /c "`"$npmCmd`" $arguments >> `"$buildLog`" 2>&1" | Out-Null
+  return $LASTEXITCODE
+}
+
+# Held by whichever copy is building or choosing its folder. Windows lets go of
+# it when that process ends, however it ends.
+function Enter-BuildLock {
+  $since = Get-Date
+  $told = $false
+  while ($true) {
+    try { return [IO.File]::Open((Join-Path $varDir 'console-build.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { }
+    if (-not $told) { Write-Log 'build: another copy is building - waiting for it'; $told = $true }
+    if (((Get-Date) - $since).TotalMinutes -gt 20) { return $null }
+    Start-Sleep -Seconds 2
+  }
+}
+
+# Returns $true when the active build is up to date. Call it with the lock held.
+function Update-Build {
+  $s = Read-BuildState
+  $head = ''
+  try { $head = ([string](& cmd.exe /c 'git rev-parse HEAD 2>nul')).Trim() } catch { }
+  if (-not $head) { Write-Log 'build: git did not say which commit this is' }
+
+  if ($s.active -and -not (Test-Build $s.active)) {
+    Write-Log "build: $($s.active) is recorded as the active build but is not a complete one"
+    $s.active = ''; $s.commit = ''
+  }
+  if (-not $Force) {
+    if ($s.active -and (-not $head -or $s.commit -eq $head)) {
+      Write-Log "build: $($s.active) is up to date ($(Get-Short $s.commit))"
+      return $true
+    }
+    if ($head -and $s.lastFailed -eq $head) {
+      Write-Log "build: SKIPPED - $(Get-Short $head) failed to build before. See var/console-build.log; -Force tries again"
+      return $false
+    }
+  }
+
+  # Never the folder being served; if none is, not the last good build either.
+  $inUse = if ($s.serving) { $s.serving } else { $s.active }
+  $target = if ($inUse -eq '.next-a') { '.next-b' } else { '.next-a' }
+  if ($target -eq $s.active) {
+    # A newer build that was never served is about to be replaced. Until the new
+    # one is good, the last good build is the one being served.
+    if (Test-Build $s.serving) { $s.active = $s.serving; $s.commit = $s.servingCommit } else { $s.active = ''; $s.commit = '' }
+  }
+  Set-BuildState @{ active = $s.active; commit = $s.commit }
+
+  if (Test-Path $buildLog) { try { Move-Item $buildLog "$buildLog.1" -Force } catch { } }
+  $since = Get-Date
+
+  $lock = (Get-FileHash 'package-lock.json').Hash
+  if ($s.lock -ne $lock) {
+    Write-Log 'build: package-lock.json changed - npm install'
+    $code = Invoke-NpmLogged 'install --no-audit --no-fund'
+    if ($code -ne 0) {
+      # Not this commit's fault (offline, or a file in use), so the next start tries again.
+      Write-Log "build: FAILED - npm install exited with $code. Keeping $(if ($s.active) { $s.active } else { 'nothing: there is no good build' }). See var/console-build.log"
+      return $false
+    }
+    Set-BuildState @{ lock = (Get-FileHash 'package-lock.json').Hash }
+  }
+
+  Write-Log "build: building $(Get-Short $head) into $target"
+  $env:HANGAR_BUILD_DIR = $target
+  try { $code = Invoke-NpmLogged 'run build' } finally { Remove-Item Env:HANGAR_BUILD_DIR -ErrorAction SilentlyContinue }
+  $seconds = [int]((Get-Date) - $since).TotalSeconds
+  if ($code -eq 0 -and (Test-Build $target)) {
+    Set-BuildState @{ active = $target; commit = $head; lastFailed = '' }
+    Write-Log "build: $(Get-Short $head) is ready in $target after $seconds s"
+    return $true
+  }
+  Set-BuildState @{ lastFailed = $head }
+  Write-Log "build: FAILED - $(Get-Short $head) did not build (exit $code, $seconds s). Keeping $(if ($s.active) { "$($s.active) ($(Get-Short $s.commit))" } else { 'nothing: there is no good build' }). See var/console-build.log"
+  return $false
+}
+
+if ($BuildOnly) {
+  $lockHandle = Enter-BuildLock
+  if (-not $lockHandle) { Write-Log 'build: gave up waiting for the other copy'; exit 1 }
+  try { $ok = Update-Build } finally { $lockHandle.Dispose() }
+  exit $(if ($ok) { 0 } else { 1 })
+}
+
+# --- Handover and port checks ------------------------------------------------
+
 # The hidden copy steps aside when the desktop copy is already running: while
 # the hidden task keeps an At log on trigger, both fire at sign-in.
 if ($hidden -and (Get-TaskState $desktopTask) -eq 'Running') {
@@ -103,7 +257,7 @@ if ($hidden -and (Get-TaskState $desktopTask) -eq 'Running') {
   exit 0
 }
 
-# If something already holds :8003 the dev server would exit with EADDRINUSE and
+# If something already holds :8003 the server would exit with EADDRINUSE and
 # Task Scheduler would restart it every minute, forever, logging nothing useful.
 # Say so once and stop -- a port held by a session-started server is the case
 # this launcher exists to replace, and it needs a human to clear it. The one
@@ -129,10 +283,37 @@ if ($busy) {
              $holderPid, ((Get-Date) - $since).TotalSeconds)
 }
 
-Write-Log ("starting console (npm run dev, {0} copy)" -f $(if ($hidden) { 'hidden' } else { 'desktop' }))
-# cmd.exe owns the redirection so PowerShell never turns npm's stderr into a
-# terminating NativeCommandError -- next dev writes ordinary warnings there.
-$npm = "`"$env:ProgramFiles\nodejs\npm.cmd`" run dev >> `"$log`" 2>&1"
+# --- Build, then serve -------------------------------------------------------
+
+$copy = if ($hidden) { 'hidden' } else { 'desktop' }
+$lockHandle = Enter-BuildLock
+if (-not $lockHandle) { Write-Log 'build: gave up waiting for the other copy - starting without building' }
+try {
+  # A build step that breaks must not keep Hangar down: there may be an older build.
+  if ($lockHandle) { try { $null = Update-Build } catch { Write-Log "build: FAILED - $($_.Exception.Message)" } }
+
+  # Signing in during a build starts the desktop copy, which was waiting for it.
+  if ($hidden -and (Get-TaskState $desktopTask) -eq 'Running') {
+    Write-Log 'hidden copy: the desktop copy started meanwhile - not starting'
+    exit 0
+  }
+
+  # Chosen before the lock is let go, so no other build can pick this folder.
+  $state = Read-BuildState
+  if (Test-Build $state.active) {
+    $env:HANGAR_BUILD_DIR = $state.active
+    Set-BuildState @{ serving = $state.active; servingCommit = $state.commit }
+    $script = 'start'
+    Write-Log "starting console (npm start, build $($state.active) of $(Get-Short $state.commit), $copy copy)"
+  } else {
+    Remove-Item Env:HANGAR_BUILD_DIR -ErrorAction SilentlyContinue
+    Set-BuildState @{ serving = ''; servingCommit = '' }
+    $script = 'run dev'
+    Write-Log "WARNING: NO GOOD BUILD - starting the dev server instead (npm run dev, $copy copy). See var/console-build.log"
+  }
+} finally { if ($lockHandle) { $lockHandle.Dispose() } }
+
+$npm = "`"$npmCmd`" $script >> `"$log`" 2>&1"
 if ($hidden) {
   $proc = Start-Process -FilePath cmd.exe -ArgumentList ('/c "' + $npm + '"') -NoNewWindow -PassThru
   $null = $proc.Handle  # keeps ExitCode readable after the process ends

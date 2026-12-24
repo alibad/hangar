@@ -2,6 +2,7 @@
 const http = require("node:http"),
   fs = require("node:fs"),
   path = require("node:path"),
+  cp = require("node:child_process"),
   { guide } = require("./package.cjs"),
   { start, up, port, spec } = require("./launch.cjs"),
   apps = require("../apps.json");
@@ -37,6 +38,25 @@ function catalog() {
         })),
       };
     });
+}
+// Every local port each app's page uses: its own, then the emulators and local APIs its launch file lists.
+// Hangar carries exactly these to the owner's other computers.
+function ports() {
+  const all = {};
+  for (const { id } of catalog())
+    try {
+      all[id] = [port(id), ...(spec(id).ports || [])];
+    } catch {}
+  return all;
+}
+// A tour watched from another computer leaves this Mac idle, and an idle Mac falls asleep in the middle of it.
+let awake;
+function stayAwake() {
+  if (process.platform !== "darwin") return;
+  const last = awake;
+  awake = cp.spawn("caffeinate", ["-i", "-t", "300"], { stdio: "ignore" });
+  awake.on("error", () => {});
+  last?.kill();
 }
 function send(res, f) {
   const type = {
@@ -135,9 +155,9 @@ function waiting(id, u) {
     id +
     "?tour=" +
     (to.searchParams.get("tour") || "0") +
-    '",{method:"POST"}).then(r=>{if(!r.ok)throw Error();location.replace(' +
+    '",{method:"POST"}).then(async r=>{if(r.ok)location.replace(' +
     JSON.stringify(to.href) +
-    ')}).catch(()=>{document.querySelector("progress").remove();document.querySelector("p").textContent="The app could not start. Reload to retry."})</script></html>'
+    ');else fail(await r.text())}).catch(()=>fail());function fail(why){document.querySelector("progress").remove();document.querySelector("p").textContent=why||"The app could not start. Reload to retry."}</script></html>'
   );
 }
 const { mobile, launch } = require("./device/mobile/launcher.cjs");
@@ -173,6 +193,10 @@ const main = http.createServer(async (req, res) => {
       return res
         .writeHead(200, { "Content-Type": "application/json" })
         .end(JSON.stringify(catalog()));
+    if (p === "/ports.json")
+      return res
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify(ports()));
     if (p === "/" || p === "/shelf.css" || p === "/shelf.js")
       return send(
         res,
@@ -220,6 +244,7 @@ const main = http.createServer(async (req, res) => {
         req.method === "POST" &&
         origin === "http://" + host
       ) {
+        stayAwake();
         const destination = target(id, u);
         destination.searchParams.delete("walkthrough");
         destination.searchParams.delete("tour");
@@ -227,6 +252,7 @@ const main = http.createServer(async (req, res) => {
         return res.writeHead(204).end();
       }
       if (mode === "pulse" && origin === "http://127.0.0.1:" + port(id)) {
+        stayAwake();
         if (owners.has(id)) owners.get(id).last = Date.now();
         return res.writeHead(204).end();
       }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
 import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
-import { getHostId } from "@/lib/host";
+import { TOURS_URL, useTours } from "@/lib/use-tours";
 import { own } from "@/lib/portfolio-data-shared";
 import { MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
 import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges, type Plans,
@@ -16,10 +16,11 @@ import { ConnectAnalytics } from "./connect-analytics";
 import { productArt } from "@/lib/product-art";
 import { ProductSurface, ProductEmblem, Tile, compact, change } from "./product-surface";
 import "./products.css";
+import RealPeople from "./real-people";
 import AssessmentExperiments from "./assessment-experiments";
 
-type Filter = "focus" | "attention" | "all" | "quiet" | "distribution" | "plan";
-const FILTERS: Filter[] = ["plan", "focus", "attention", "all", "quiet", "distribution"];
+type Filter = "focus" | "attention" | "all" | "quiet" | "distribution" | "plan" | "people";
+const FILTERS: Filter[] = ["plan", "people", "focus", "attention", "all", "quiet", "distribution"];
 const FILTER_KEY = "hangar-products-filter";
 const INBOX_SHOWN = 6;
 
@@ -112,12 +113,12 @@ function StarButton({ product: p, starred, onStar }: { product: Product; starred
   </button>;
 }
 
-/** A product's tours: a key in this Mac's tour library (127.0.0.1:3370, which only runs on b5), or the address of the
- *  product's own walkthroughs page (an admin page with live tours and films), which opens from any machine. */
-function tourLink(tour: string | undefined): string | undefined {
+/** A product's tours: a key in the tour library, when this computer can open it (its own or a paired computer's), or the
+ *  address of the product's own walkthroughs page (an admin page with live tours and films), which opens from any machine. */
+function tourLink(tour: string | undefined, library: boolean): string | undefined {
   if (!tour) return undefined;
   if (/^https?:\/\//.test(tour)) return tour;
-  return getHostId() === "b5" ? `http://127.0.0.1:3370/open/${encodeURIComponent(tour)}` : undefined;
+  return library ? `${TOURS_URL}open/${encodeURIComponent(tour)}` : undefined;
 }
 
 function ProductCard({ product: p, tour, logos, open, onToggle, starred, onStar }: { product: Product; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
@@ -293,6 +294,7 @@ export default function ProductsView({ active }: { active: boolean }) {
   const [pickingPriorities, setPickingPriorities] = useState(false);
   const [analyticsResult, setAnalyticsResult] = useState<"connected" | "denied" | "failed" | null>(null);
   const { logos, atlas, atlasError, reload: reloadAtlas } = useRepoLogos(active);
+  const tours = useTours();
   const productAttention = atlas?.productAttention;
   const poll = useRef<number | null>(null);
   const connectRef = useRef<HTMLDivElement>(null);
@@ -371,7 +373,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     if (f !== filter) {
       for (const key of ["view", "campaign", "setup", "episode", "series", "review"]) url.searchParams.delete(key);
     }
-    if (f === "distribution" || f === "plan") url.searchParams.set("products", f);
+    if (f === "distribution" || f === "plan" || f === "people") url.searchParams.set("products", f);
     else url.searchParams.delete("products");
     window.history.replaceState(window.history.state, "", url);
     try { localStorage.setItem(FILTER_KEY, f); } catch { /* this visit only */ }
@@ -384,7 +386,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     return { focus: all.filter(p => targets.get(p.id)?.inFocus),
       attention: all.filter((p) => p.attention > 0), all: all.filter((p) => !p.quiet), quiet: all.filter((p) => p.quiet) };
   }, [data, targets]);
-  const shown = filter === "distribution" || filter === "plan" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
+  const shown = filter === "distribution" || filter === "plan" || filter === "people" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
   const canSetPriority = atlas !== null && !atlasError && !savingPriority;
   async function star(p: Product, on: boolean) {
     const target = targets.get(p.id);
@@ -414,7 +416,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     <header className="pr-head">
       <h2>Products</h2>
       <span className="pr-head-side">
-        {getHostId() === "b5" && <a className="pr-priorities" href="http://127.0.0.1:3370/" target="_blank" rel="noreferrer" title="Local interactive walkthroughs"><Play size={15} aria-hidden="true" />Tour library</a>}
+        {tours?.listening && <a className="pr-priorities" href={TOURS_URL} target="_blank" rel="noreferrer" title={tours.from ? `Interactive walkthroughs, playing from ${tours.from.name}` : "Local interactive walkthroughs"}><Play size={15} aria-hidden="true" />Tour library</a>}
         <button type="button" className="pr-priorities" onClick={() => setPickingPriorities(true)}><Star size={15} aria-hidden="true" />Pick priorities</button>
         <small title={new Date(data.generatedAt).toLocaleString()}>{data.refreshing ? "Updating…" : `Updated ${age(data.generatedAt)} ago`}</small>
         <button type="button" className="pr-icon" onClick={() => { reloadAtlas.current(); void load(true); }} disabled={data.refreshing} aria-label="Read again" title="Refresh product data and World islands"><RefreshCw size={16} className={data.refreshing ? "is-spinning" : ""} /></button>
@@ -422,18 +424,19 @@ export default function ProductsView({ active }: { active: boolean }) {
     </header>
 
     <div className="pr-filters" role="group" aria-label="Which products">
-      {([["plan", "Portfolio plan", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
+      {([["plan", "Portfolio plan", null], ["people", "Real people", null], ["focus", "Focus", lists.focus.length], ["attention", "Needs you", lists.attention.length], ["all", "All", lists.all.length], ["quiet", "Quiet", lists.quiet.length], ["distribution", "Distribution", null]] as const).map(([id, label, n]) =>
         <button key={id} type="button" aria-pressed={filter === id} className={id === "focus" ? "is-focus" : undefined} onClick={() => choose(id)}>{id === "focus" && <Star size={13} aria-hidden="true" />}{label}{n != null && <small>{n}</small>}</button>)}
     </div>
+    {tours?.error && <p className="pr-error" role="status"><AlertTriangle size={16} />App tours are not available. {tours.error}</p>}
     {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
     {atlasError && ["all", "quiet", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
 
-    {(!hideConnect && (filter !== "distribution" && filter !== "plan" || setupAnalytics)) && <div ref={connectRef}>
+    {(!hideConnect && (filter !== "distribution" && filter !== "plan" && filter !== "people" || setupAnalytics)) && <div ref={connectRef}>
       <ConnectAnalytics state={a} open={setupAnalytics} result={analyticsResult} distribution={filter === "distribution"}
         onOpen={openAnalytics} onClose={() => { setHideConnect(true); setSetupAnalytics(false); }}
         onRefresh={() => void load(true)} />
     </div>}
-    {filter !== "distribution" && filter !== "plan" && <>
+    {filter !== "distribution" && filter !== "plan" && filter !== "people" && <>
     <div className="pr-tiles">
       <Tile tone="new" icon={<MessageSquare size={18} />} value={`${t.feedbackWeek}`} label="new feedback this week" sub={`${t.feedbackOpen} open in all`} />
       <Tile tone="people" icon={<Users size={18} />} value={t.usersWeek != null ? compact(t.usersWeek) : "–"} label="people this week"
@@ -454,10 +457,11 @@ export default function ProductsView({ active }: { active: boolean }) {
     </>}
     {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data} onClose={() => setPickingPriorities(false)} />}
     {filter === "plan" ? <PortfolioPlan data={data} atlas={atlas} atlasError={atlasError} onPriorities={() => setPickingPriorities(true)} />
+      : filter === "people" ? <RealPeople />
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} onShowAll={() => choose("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;
-          return <ProductCard key={p.id} product={p} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id))} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
+          return <ProductCard key={p.id} product={p} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id), !!tours?.listening)} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
             starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
         }} />}
   </div>;

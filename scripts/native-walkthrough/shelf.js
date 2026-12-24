@@ -1,5 +1,10 @@
 const $ = (id) => document.getElementById(id);
-const list = await fetch("/catalog.json").then((r) => r.json());
+const response = await fetch("/catalog.json"),
+  list = await response.json();
+// Hangar carries this page to the owner's other computers and says where it plays from.
+// Phone tours start on that computer's screen, so they are left out here.
+const from = decodeURIComponent(response.headers.get("x-tours-from") || "");
+if (from) for (const app of list) app.mobile = null;
 let lang = localStorage.getItem("language") === "ar" ? "ar" : "en";
 const t = (en, ar) => (lang === "ar" ? ar : en),
   local = (x) => x?.split("|")[lang === "ar" ? 1 : 0] || "";
@@ -25,7 +30,7 @@ list.sort(
     a.name.localeCompare(b.name),
 );
 const params = new URLSearchParams(location.search);
-let mode = params.has("mobile") ? "mobile" : "all";
+let mode = params.has("mobile") && !from ? "mobile" : "all";
 const chosen = new Map();
 for (const app of list)
   if (app.mobile) {
@@ -135,11 +140,17 @@ function render() {
     t("Mobile apps", "تطبيقات الهاتف") + " · " + chosen.size;
   for (const name of ["all", "mobile"])
     $(name).setAttribute("aria-pressed", mode === name);
-  $("mobile-note").hidden = !mobile;
-  $("mobile-note").textContent = t(
-    "Choose a role and a device. Play restarts the selected app on a dedicated simulator. Touch the app to take over, then press Resume.",
-    "اختر الدور والجهاز. يعيد التشغيل فتح التطبيق في محاكي الاختبار. المس التطبيق لتولّي التحكّم ثم اضغط متابعة.",
-  );
+  $("mobile").parentElement.style.display = from ? "none" : "";
+  $("mobile-note").hidden = !mobile && !(from && params.has("mobile"));
+  $("mobile-note").textContent = from
+    ? t(
+        "Phone tours play on " + from + ". Open the tour library there.",
+        "تعمل جولات الهاتف على " + from + ". افتح مكتبة الجولات هناك.",
+      )
+    : t(
+        "Choose a role and a device. Play restarts the selected app on a dedicated simulator. Touch the app to take over, then press Resume.",
+        "اختر الدور والجهاز. يعيد التشغيل فتح التطبيق في محاكي الاختبار. المس التطبيق لتولّي التحكّم ثم اضغط متابعة.",
+      );
 
   const query = $("search").value.trim().toLowerCase();
   const matches = list
@@ -221,7 +232,9 @@ function setLanguage(code) {
   document.documentElement.dir = t("ltr", "rtl");
   for (const id of ["en", "ar"])
     $(id).setAttribute("aria-pressed", id === code);
-  $("library").textContent = t("Tour library", "مكتبة الجولات");
+  $("library").textContent =
+    t("Tour library", "مكتبة الجولات") +
+    (from ? t(" from ", " من ") + from : "");
   $("search").placeholder = t(
     "Find a product, role or chapter…",
     "ابحث عن تطبيق أو دور أو فصل…",
