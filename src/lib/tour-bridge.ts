@@ -41,6 +41,23 @@ function join(a: Duplex, b: Duplex) {
   }
 }
 
+/**
+ * Listen on a loopback port, and only if nothing answers there yet. Asking first matters on Windows: it lets a program
+ * take 127.0.0.1 on a port that another one holds on all addresses, and that program's own callers would then reach the
+ * tour instead. Fails with EADDRINUSE either way.
+ */
+async function listenLocally(server: TcpServer, port: number): Promise<void> {
+  const taken = await new Promise<boolean>(resolve => {
+    const socket = connect({ host: "127.0.0.1", port, timeout: 1500 });
+    const done = (answer: boolean) => { socket.destroy(); resolve(answer); };
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
+  if (taken) throw Object.assign(new Error("Something already answers on this port."), { code: "EADDRINUSE" });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", () => { server.off("error", reject); resolve(); }); });
+}
+
 // ── On the computer that has the tours ────────────────────────────────────────────────────────────────────────────────
 
 /** Answer a CONNECT the gate has already checked the caller of: 127.0.0.1 and a tour's port, or nothing. */
@@ -129,7 +146,7 @@ export function createTourBridge(deps: BridgeDeps) {
   let from: TourSource | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let checking: Promise<BridgeStatus> | null = null;
-  const apps = new Map<number, { server: TcpServer; clients: Set<Socket>; used: number }>();
+  const apps = new Map<number, { server: TcpServer; clients: Set<Socket>; used: number; ready: Promise<string> }>();
   let known: { at: number; ports: TourPorts } | null = null;
 
   /** Read a small file of the library, as this computer. */
@@ -161,9 +178,9 @@ export function createTourBridge(deps: BridgeDeps) {
   }
 
   /** Listen on one app's port here. Never takes a port another program holds: says so instead. */
-  async function openApp(source: TourSource, appPort: number): Promise<string> {
+  function openApp(source: TourSource, appPort: number): Promise<string> {
     const open = apps.get(appPort);
-    if (open) { open.used = Date.now(); return ""; }
+    if (open) { open.used = Date.now(); return open.ready; }
     const clients = new Set<Socket>();
     const server = createTcp(client => {
       clients.add(client);
@@ -171,18 +188,18 @@ export function createTourBridge(deps: BridgeDeps) {
       client.on("close", () => { clients.delete(client); const app = apps.get(appPort); if (app) app.used = Date.now(); });
       deps.dial(source, appPort).then(app => { if (client.destroyed) app.destroy(); else join(client, app); }, () => client.destroy());
     });
-    const app = { server, clients, used: Date.now() };
-    apps.set(appPort, app);
-    try {
-      await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(appPort, "127.0.0.1", () => { server.off("error", reject); resolve(); }); });
-    } catch (error) {
-      apps.delete(appPort);
-      return (error as NodeJS.ErrnoException).code === "EADDRINUSE"
+    const ready = listenLocally(server, appPort).then(() => {
+      server.on("error", () => { /* A dropped connection must not stop Hangar. */ });
+      if (apps.get(appPort)?.server !== server) server.close(); // The tours went away meanwhile.
+      return "";
+    }, (error: NodeJS.ErrnoException) => {
+      if (apps.get(appPort)?.server === server) apps.delete(appPort);
+      return error.code === "EADDRINUSE"
         ? `This tour needs port ${appPort}, and another program on this computer is using it. Close that program, then reload.`
         : `This computer does not allow port ${appPort}, which this tour needs.`;
-    }
-    server.on("error", () => { /* A dropped connection must not stop Hangar. */ });
-    return "";
+    });
+    apps.set(appPort, { server, clients, used: Date.now(), ready });
+    return ready;
   }
 
   /** Open every port that app's tour uses. Returns why not, or "". */
@@ -258,7 +275,7 @@ export function createTourBridge(deps: BridgeDeps) {
     if (library?.listening) return { from, listening: true, error: "" };
     const server = createHttp((req, res) => { serve(req, res).catch(() => { if (res.headersSent) res.destroy(); else res.writeHead(502).end(); }); });
     try {
-      await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", () => { server.off("error", reject); resolve(); }); });
+      await listenLocally(server, port);
     } catch (error) {
       return { from, listening: false, error: (error as NodeJS.ErrnoException).code === "EADDRINUSE"
         ? `Port ${port} is already in use on this computer.` : `This computer does not allow port ${port}.` };

@@ -123,6 +123,10 @@ test("a port another program uses is left to it, and the page says which", async
   assert.equal(boot.status, 409);
   assert.match(boot.body.toString(), new RegExp(`port ${near.app}, and another program on this computer`));
   assert.equal((await ask(near.app, "/")).body.toString(), "my own work");
+  // Two calls at once get the same answer, and once the port is free the same tour opens.
+  assert.deepEqual((await Promise.all([1, 2].map(() => ask(near.library, "/boot/stack", { method: "POST", headers: host })))).map(r => r.status), [409, 409]);
+  mine.close(); mine.closeAllConnections();
+  assert.equal((await ask(near.library, "/boot/stack", { method: "POST", headers: host })).status, 204);
 });
 
 test("Hangar's own tour plays in the Hangar here, not in the far one", async t => {
