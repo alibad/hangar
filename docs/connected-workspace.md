@@ -106,6 +106,16 @@ session cannot stop session-0 processes, so the hidden copy has to step aside on
 its own, and it stops the project engine it started as it goes. After a sign-out
 without a restart nothing runs until the next sign-in or restart.
 
+BeTenshi runs a fixed build, not the dev server, so a pull changes nothing until
+you apply it. To update, pull, then run
+`powershell -ExecutionPolicy Bypass -File scripts\restart-console.ps1` from the
+signed-in session. It builds while the old console keeps serving, then restarts
+the desktop copy in a few seconds; if the build fails, the old console is left
+running. The two builds alternate between `.next-a` and `.next-b`, and
+`var/console-build.json` says which one is served and from which commit. A
+restart of the computer builds too, when the checkout has moved on. With no good
+build at all, the script starts the dev server so Hangar is still up.
+
 Windows may ask once whether Node.js may accept connections; allow it for
 private networks. If the other computer says "Hangar did not answer", check
 that Hangar runs there, that step 2 is on there, and that "Allow incoming

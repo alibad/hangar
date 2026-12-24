@@ -67,6 +67,9 @@ const nextConfig: NextConfig = {
   // Verify a production build without replacing a live console preview cache.
   experimental: { proxyClientMaxBodySize: "64mb" },
   distDir: process.env.HANGAR_BUILD_DIR || ".next",
+  // A build into its own folder must not touch the tracked tsconfig.json (Next adds the folder's types to it), nor
+  // type-check the route types another build left behind: those fail as soon as a page is deleted.
+  typescript: process.env.HANGAR_BUILD_DIR ? { tsconfigPath: "tsconfig.build.json" } : {},
   async rewrites() {
     return [{ source: "/go", destination: "/go.html" }];
   },
