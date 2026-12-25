@@ -1,4 +1,5 @@
 // The review email: every app that needs a pick, with a picture of every video. Links only open the review page.
+import { createHash } from "node:crypto";
 import type { ReelAccount, ReelBoard, ReelCard } from "./reels.ts";
 
 export type Picture = { cid: string; kind: "still" | "loop" | "logo"; of: string };
@@ -36,7 +37,7 @@ export function buildDigest(board: ReelBoard, options: Options): Digest {
   const pictures: Picture[] = [];
   const src = options.src ?? ((p: Picture) => "cid:" + p.cid);
   const image = (kind: Picture["kind"], of: string) => {
-    const picture = { kind, of, cid: `${kind}-${of.replace(/[^\w-]/g, "").slice(0, 16)}@hangar` };
+    const picture = { kind, of, cid: `${kind}-${kind === "logo" ? createHash("sha256").update(of).digest("hex").slice(0, 12) : of.slice(0, 16)}@hangar` };
     if (!pictures.some((p) => p.cid === picture.cid)) pictures.push(picture);
     return src(picture);
   };
@@ -53,10 +54,10 @@ export function buildDigest(board: ReelBoard, options: Options): Digest {
   const title = ready.length ? (evenings.length === 1 ? `What should go out on ${at(weekday, evenings[0])}?` : "What should go out next?") : "Which Reels should we keep?";
 
   const mark = (a: ReelAccount, size: number) => logos[a.host]
-    ? `<img src="${image("logo", logos[a.host])}" width="${size}" height="${size}" alt="" style="display:block;border-radius:${Math.round(size / 4)}px">`
+    ? `<img src="${image("logo", logos[a.host])}" width="${size}" height="${size}" alt="" style="display:block">`
     : `<div class="mark" style="width:${size}px;height:${size}px;line-height:${size}px;border-radius:${Math.round(size / 4)}px;background:#e9ecfb;color:#2f46c4;text-align:center;font-size:${Math.round(size / 2.7)}px;font-weight:700">${esc(a.name.slice(0, 2).toUpperCase())}</div>`;
   const button = (href: string, label: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="button" align="center" bgcolor="#2f46c4" style="border-radius:12px;background:#2f46c4"><a href="${href}" style="display:block;padding:15px 20px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">${esc(label)}</a></td></tr></table>`;
-  const head = (a: ReelAccount, size: number, detail: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="${size + 12}" valign="middle">${mark(a, size)}</td><td valign="middle"><div class="ink" style="font-size:${size > 32 ? 19 : 16}px;line-height:1.25;font-weight:700;color:#1d1b19">${esc(a.name)}</div><div class="soft" style="font-size:13px;line-height:1.4;color:#655e56">${detail}</div></td></tr></table>`;
+  const head = (a: ReelAccount, size: number, detail: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="${size + 12}" valign="middle">${mark(a, size)}</td><td valign="middle"><div class="ink" style="font-size:${size > 40 ? 19 : 16}px;line-height:1.25;font-weight:700;color:#1d1b19">${esc(a.name)}</div><div class="soft" style="font-size:13px;line-height:1.4;color:#655e56">${detail}</div></td></tr></table>`;
 
   const entry = (a: ReelAccount, r: ReelCard) => `<tr><td class="line" style="padding:14px 0;border-top:1px solid #ebe6de"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>
 <td width="128" valign="top"><a href="${open(a, r)}"><img src="${image("loop", r.hash)}" width="114" height="152" alt="${esc(r.hook)}" style="display:block;width:114px;height:152px;border-radius:12px;background:#ddd8d0"></a></td>
@@ -66,11 +67,11 @@ export function buildDigest(board: ReelBoard, options: Options): Digest {
 <div style="padding-top:8px"><a class="link" href="${open(a, r)}" style="font-size:14px;font-weight:700;color:#2f46c4;text-decoration:none">Watch and pick&nbsp;›</a></div></td></tr></table></td></tr>`;
 
   const card = (inner: string, pad = 20) => `<table role="presentation" class="card" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#ffffff" style="background:#ffffff;border-radius:18px;margin:0 0 14px"><tr><td style="padding:${pad}px">${inner}</td></tr></table>`;
-  const big = (a: ReelAccount) => card(head(a, 40, `@${esc(a.handle ?? "")} · next free evening ${esc(at(evening, a.slot!))}`) +
+  const big = (a: ReelAccount) => card(head(a, 48, `@${esc(a.handle ?? "")} · next free evening ${esc(at(evening, a.slot!))}`) +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:14px">${a.next.map((r) => entry(a, r)).join("")}</table>` +
     button(open(a), `Pick for ${a.name}`));
   // Kept lean: Gmail cuts off a message over 102 KB, and this repeats for every app.
-  const small = (a: ReelAccount) => card(head(a, 30, `${a.waiting} finished Reels · <a class="link" href="${open(a)}" style="color:#2f46c4">Choose&nbsp;›</a>`) +
+  const small = (a: ReelAccount) => card(head(a, 40, `${a.waiting} finished Reels · <a class="link" href="${open(a)}" style="color:#2f46c4">Choose&nbsp;›</a>`) +
     `<table role="presentation" class="three" cellpadding="0" cellspacing="0" width="100%"><tr>${a.next.map((r) =>
       `<td width="33%" valign="top"><a class="soft" href="${open(a, r)}"><img src="${image("still", r.hash)}" width="100%" alt="${esc(r.hook)}">${esc(r.kind.split(" ")[0])} · ${seconds(r)}</a></td>`).join("")}</tr></table>`, 16);
 

@@ -40,6 +40,10 @@ node --experimental-strip-types scripts/setup-review-mail.mjs --to you@example.c
 
 A send that never reached the server is tried again after 30 minutes, up to four times that day. If the server stops answering after the message was handed over, it is not repeated, because it may have arrived.
 
+Each app's logo comes from the private portfolio folder: `marks/<name>.png` (512 px), named in
+`instagram-marks.json`. The email turns every one into the same rounded tile. An app without a saved logo shows its own
+site's icon, then its initials. Adding a file needs no rebuild.
+
 ## Operating the review queue
 
 Use Node 22.22 or later. The roster is local to this machine. Import a vetted roster and its matching set of follow-up briefs with `node scripts/instagram-import-review.mjs <private-studio-directory> <production-folder>`. It verifies each existing draft and clip, never approves, and will refuse a different roster on a repeat run. Keep paths, manifests and credentials out of source control. The only browser destinations enrolled for posting are the two previously verified Meta composers. Account suggestions do not grant authority.
