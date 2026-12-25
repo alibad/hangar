@@ -9,6 +9,7 @@ import type { LabComponentProps } from "@/lib/labs";
 import type { Bakeoff, ForgeItem, ForgeRuntime, ForgeSettings } from "@/lib/forge/forge";
 import type { Story } from "@/lib/forge/story";
 import { ExperimentDoc } from "./lab-shell";
+import { ContentTools } from "./content-tools";
 
 /**
  * The Video Forge page. Plain language first: what it is doing right now, what
@@ -107,6 +108,7 @@ export default function VideoForge({ lab }: LabComponentProps) {
   return (
     <div className="tool-page forge-page flex flex-col gap-5">
       <ToolPageHeader eyebrow="Visual" title="Video Forge" description="Research a brief, make clips, and review the results before using them." icon={<Clapperboard size={23} />} />
+      <ContentTools />
       {/* ── right now ── */}
       <section className="tool-panel forge-status p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">

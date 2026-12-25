@@ -25,6 +25,23 @@ Open [Products → Instagram](http://127.0.0.1:8003/?products=instagram#products
 
 Browsers with notifications on get one reminder a day, from 09:00 Dubai, when an account that can post has nothing lined up for its next evening. The alert names no product.
 
+### Apps off the posting list
+
+Not every product needs its own posts. Under Picks, **Take another app out** removes one from Picks, the review email and
+the list of accounts to create. Its Reels, picks and passes are kept, and **Bring back** returns it as it was. An app
+with a post lined up can't be taken out until that post is moved or cancelled.
+
+- **Content tools** are apps that help make the videos. They show on the Video Forge page as well.
+- **Merged apps** are two names for one product. Every unpicked Reel moves to the app that stays, and its stories are
+  numbered after the ones already there. Merge or split with Hangar's folder as the working directory:
+
+```bash
+node --experimental-strip-types scripts/instagram-merge.mjs STUDIO_DIR FROM INTO
+node --experimental-strip-types scripts/instagram-merge.mjs STUDIO_DIR FROM --undo
+```
+
+A merge is refused if either name has a picked or posted Reel to move.
+
 ### The review email
 
 The email has an entry for every video that needs a pick. Apps that can post get short moving previews, and the others get three stills each. Links open the video on the review page and never approve anything, because mail scanners open links too. The pictures travel inside the email. No video or picture is put on the web.

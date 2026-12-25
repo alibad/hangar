@@ -2,7 +2,7 @@
 // series never grants consent to share any clip.
 export function seriesCoverage(review, stories) {
   const enrolled = new Set(review.map((x) => x.host));
-  const clips = stories.filter((p) => enrolled.has(p.host) && p.series);
+  const clips = stories.filter((p) => enrolled.has(p.host) && p.series && !p.series.merged);
   const volumeOf = (clip) => clip.series.volume ?? 1;
   const volumes = [...new Set([1, ...clips.map(volumeOf)])];
   const gaps = [];

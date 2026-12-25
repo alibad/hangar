@@ -3,6 +3,7 @@ import { isHostedRuntime } from "@/lib/runtime";
 import { readPortfolio } from "@/lib/portfolio-data";
 import { portfolioView } from "@/lib/portfolio-data-shared";
 import { productsReport } from "@/lib/products";
+import { brandMark } from "@/lib/instagram/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,10 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   try {
     const report = await productsReport({ force: params.get("refresh") === "1", wait: params.get("wait") === "1" });
-    return NextResponse.json({ ...report, portfolio: portfolioView(readPortfolio()) }, { headers: { "Cache-Control": "no-store" } });
+    const portfolio = readPortfolio();
+    // A logo the owner saved is shown before the site's own icon, as in the review email.
+    const products = report.products.map(p => ({ ...p, icon: (p.domain && brandMark(portfolio.marks, p.domain)) || p.icon }));
+    return NextResponse.json({ ...report, products, portfolio: portfolioView(portfolio) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

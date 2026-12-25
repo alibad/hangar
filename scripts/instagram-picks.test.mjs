@@ -11,7 +11,7 @@ import { buildDigest } from "../src/lib/instagram/digest.ts";
 import { logoTile } from "../src/lib/instagram/logo.ts";
 import { mailLog, mailPlan, mailTurn, renderDigest, saveMailSettings, sendReview, setMailFrequency, smtp } from "../src/lib/instagram/mail.ts";
 import { approveWeek, openStudio } from "../src/lib/instagram/store.ts";
-import { keepReels, passedReels, passReels } from "../src/lib/instagram/dispatch.ts";
+import { asideApps, keepReels, mergeApp, passedReels, passReels, reviewProducts, setAside, splitApp } from "../src/lib/instagram/dispatch.ts";
 import { dueSteps, runSchedule } from "./instagram-schedule.mjs";
 
 const now = Date.parse("2026-12-25T10:00:00Z"); // Friday, 14:00 in Dubai
@@ -272,4 +272,56 @@ test("the schedule runs each step once a day in Dubai time, and one failure does
   const done = await runSchedule({ stories: [], mail }, { post: async () => { ran.push("post"); return []; }, prepare: async () => { ran.push("prepare"); throw Error("down"); }, email: async () => { ran.push("email"); return { ok: true }; } }, at("09:05"));
   assert.deepEqual(ran, ["post", "prepare", "email"]);
   assert.deepEqual(done.map((x) => [x.step, x.ok]), [["prepare", false], ["email", true]]);
+});
+
+const studio = (t, hosts, stories) => {
+  const root = mkdtempSync(join(tmpdir(), "ig-aside-")), db = openStudio(root);
+  t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
+  db.set("review", hosts.map((h) => target(h, blocked)));
+  for (const p of stories) db.save({ ...p, revision: 0 }, "test");
+  return db;
+};
+
+test("an app off the posting list keeps its Reels and picks, and comes back as it was", (t) => {
+  const picked = { state: "Approved", release: { mode: "content", status: "ready", hash: hash("a1") } };
+  const db = studio(t, ["a.test", "b.test"], [reel("a.test", "a0"), reel("a.test", "a1", "Reel", picked), reel("b.test", "b0")]);
+  passReels(db, "a.test", ["a0"]);
+  const rows = db.get("review"), cards = db.all();
+  setAside(db, "a.test", "tool");
+  assert.deepEqual(reviewProducts(db).map((r) => r.host), ["b.test"]);
+  assert.equal(asideApps(db)["a.test"].as, "tool");
+  assert.deepEqual([db.get("review"), db.all()], [rows, cards], "only the note is new");
+  setAside(db, "a.test", "on");
+  assert.deepEqual(reviewProducts(db).map((r) => r.host), ["a.test", "b.test"]);
+  assert.deepEqual(passedReels(db)["a.test"], ["a0"]);
+  assert.throws(() => setAside(db, "a.test", "merged"), /Choose/);
+});
+
+test("an app with a post lined up can’t be taken out", (t) => {
+  const db = studio(t, ["a.test"], [reel("a.test", "a0", "Reel", { state: "Approved", release: { mode: "timed", status: "queued", when: "2026-12-26T15:00:00.000Z", hash: hash("a0") } })]);
+  assert.throws(() => setAside(db, "a.test", "off"), /lined up/);
+  assert.deepEqual(reviewProducts(db).map((r) => r.host), ["a.test"]);
+});
+
+test("two names for one app become one entry with every Reel, and can be taken apart again", (t) => {
+  const part = (host, id, volume) => reel(host, id, "Illustrated series", { series: { title: id, episode: 1, size: 5, ...(volume ? { volume } : {}) } });
+  const db = studio(t, ["a.test", "b.test"], [part("a.test", "a0"), part("a.test", "a1", 2), part("b.test", "b0"), part("b.test", "b1", 2), reel("b.test", "b2")]);
+  passReels(db, "b.test", ["b2"]);
+  assert.equal(mergeApp(db, "b.test", "a.test"), 3);
+  assert.deepEqual(reviewProducts(db).map((r) => r.host), ["a.test"]);
+  assert.ok(db.all().every((p) => p.host === "a.test"));
+  assert.deepEqual(db.all().filter((p) => p.series).map((p) => p.series.volume ?? 1).sort(), [1, 2, 3, 4], "each story keeps its own number");
+  assert.deepEqual(passedReels(db)["a.test"], ["b2"]);
+  assert.throws(() => setAside(db, "b.test", "on"), /part of another/);
+  assert.throws(() => mergeApp(db, "b.test", "a.test"), /off the list/);
+  assert.equal(splitApp(db, "b.test"), 3);
+  assert.deepEqual(reviewProducts(db).map((r) => r.host), ["a.test", "b.test"]);
+  assert.deepEqual(db.all().filter((p) => p.host === "b.test").map((p) => [p.id, p.series?.volume, p.series?.merged]), [["b0", 1, undefined], ["b1", 2, undefined], ["b2", undefined, undefined]]);
+  assert.deepEqual(asideApps(db), {});
+});
+
+test("an app with a picked Reel is not merged", (t) => {
+  const db = studio(t, ["a.test", "b.test"], [reel("b.test", "b0", "Reel", { state: "Approved", release: { mode: "content", status: "ready", hash: hash("b0") } })]);
+  assert.throws(() => mergeApp(db, "b.test", "a.test"), /picked/);
+  assert.equal(db.all()[0].host, "b.test");
 });

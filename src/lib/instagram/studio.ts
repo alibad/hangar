@@ -33,7 +33,7 @@ import {
   type Account,
 } from "./store";
 import { inspectDestination, type LinkReport } from "./destinations";
-import { keepReels, passedReels, passReels, reviewProducts, reviewAction, reviewWeek } from "./dispatch";
+import { asideApps, keepReels, passedReels, passReels, reviewProducts, reviewAction, reviewWeek, setAside } from "./dispatch";
 import { libraryId, metaObservation, worldLogo } from "./portfolio";
 import { brandMark } from "./marks";
 import { week } from "./plan";
@@ -122,8 +122,9 @@ export async function state(db: Db): Promise<Studio> {
     return note && row.delivery === "unverified" && row.hold?.includes("This personal profile needs professional setup")
       ? { ...row, hold: "20 Dec 2026 · " + note } : row;
   });
+  const aside = asideApps(db);
   const apps = [
-    ...focusedApps,
+    ...focusedApps.filter((a) => !Object.hasOwn(aside, a.id)),
     ...(review ?? [])
       .filter((row) => !focusedApps.some((a) => a.id === row.host))
       .map((row) => ({ id: row.host, label: briefs[row.host]?.[0] ?? row.host, focused: false })),
@@ -137,6 +138,10 @@ export async function state(db: Db): Promise<Studio> {
   return {
     profiles: accounts,
     review,
+    aside: Object.entries(aside).map(([id, { as, into }]) => {
+      const saved = profiles.find((x) => x.id === id) ?? initial(id, id);
+      return { id, as, into, name: saved.name, bio: saved.bio, link: saved.link, image: image(id), videos: stories.filter((p) => p.host === id && p.media).length };
+    }).sort((a, b) => a.name.localeCompare(b.name)),
     setup: signupQueue(review ?? [], catalogBrands, db.get("signup-ledger")),
     brands: catalogBrands,
     stories: stories.filter((p) => active.has(p.host)),
@@ -201,6 +206,14 @@ export async function reviewLogos(db: Db) {
     return [host, await tiles.get(of)!.image.catch(() => "")];
   }));
   return Object.fromEntries(drawn.filter(([, image]) => image)) as Record<string, string>;
+}
+/** The apps that help make content, for Hangar's tools. Reads only what is saved here, so it answers at once. */
+export function contentTools(db: Db) {
+  const { marks } = readPortfolio(), profiles = db.brands();
+  return Object.entries(asideApps(db)).filter(([, note]) => note.as === "tool").map(([id]) => {
+    const saved = profiles.find((x) => x.id === id) ?? initial(id, id);
+    return { id, name: saved.name, bio: saved.bio, link: saved.link, image: brandMark(marks, id) ?? null };
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }
 /** Today’s review email as a page, with its pictures inside. */
 export async function mailPreview(db: Db) {
@@ -345,6 +358,11 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
       });
     db.save(updated, "receipt checked");
     return;
+  }
+  if (op === "aside") {
+    const host = field(body.host, 120);
+    check(db.get<{ host: string }[]>("review")?.some((r) => r.host === host), "Unknown app.", 404);
+    return setAside(db, host, body.as);
   }
   if (op === "mail-every") return setMailFrequency(db, body.every);
   if (op === "mail-send") {
