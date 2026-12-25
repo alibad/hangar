@@ -11,6 +11,7 @@ export const messages = {
   input: "An agent needs your input. Open Activity to review.",
   completed: "A job finished successfully.",
   failed: "A job failed. Open Activity for details.",
+  reels: "Reels are ready for your review. Approve them or send them back.",
   test: "Notifications are working on this device.",
 };
 const digest = value => createHash("sha256").update(value).digest("base64url").slice(0, 24);
@@ -28,6 +29,12 @@ export function subscription(raw) {
     if (!valid(p256dh, 65) || Buffer.from(p256dh, "base64url")[0] !== 4 || !valid(auth, 16)) return null;
     return { endpoint: url.href, keys: { p256dh, auth } };
   } catch { return null; }
+}
+
+// Once a day, from 9:00 in Dubai, the studio's own time zone. A Mac that wakes later still reminds until 22:00.
+export function reelDay(time) {
+  const dubai = new Date(time + 14400000);
+  return dubai.getUTCHours() >= 9 && dubai.getUTCHours() < 22 ? dubai.toISOString().slice(0, 10) : null;
 }
 
 export function events(rows) {
@@ -57,8 +64,8 @@ export function changes(current, seen, since) {
   });
 }
 
-export function createAlerts({ dir, devices, persist, save, read, now = Date.now, send = webpush.sendNotification.bind(webpush) }) {
-  let keys, timer, stopped = false, checking = false;
+export function createAlerts({ dir, devices, persist, save, read, readReels, now = Date.now, send = webpush.sendNotification.bind(webpush) }) {
+  let keys, timer, stopped = false, checking = false, reelsAfter = 0;
   const tests = new Map();
   function vapid() {
     if (!keys) {
@@ -84,7 +91,7 @@ export function createAlerts({ dir, devices, persist, save, read, now = Date.now
     try {
       const sub = subscription(p.subscription);
       if (!sub) throw { statusCode: 410 };
-      await send(sub, JSON.stringify({ title: test ? "Hangar · Test" : "Hangar", body: messages[kind], tag }), {
+      await send(sub, JSON.stringify({ title: test ? "Hangar · Test" : "Hangar", body: messages[kind], tag, page: kind === "reels" ? "reels" : undefined }), {
         TTL: test ? 60 : 900, timeout: 10000, urgency: test || kind !== "completed" ? "high" : "normal",
         vapidDetails: { subject: "https://github.com/alibad/hangar", ...vapid() },
       });
@@ -105,12 +112,25 @@ export function createAlerts({ dir, devices, persist, save, read, now = Date.now
     delete p.retryAt;
     return true;
   }
+  async function remind(targets) {
+    const day = reelDay(now());
+    const waiting = targets.filter(([, p]) => p.reels !== day);
+    if (!readReels || !day || !waiting.length || reelsAfter > now()) return;
+    reelsAfter = now() + 900000;
+    if (!(await readReels() > 0)) return;
+    for (const [d, p] of waiting) {
+      if (!await deliver(d, p, "reels", "reels")) continue;
+      p.reels = day;
+      persist(devices);
+    }
+  }
   async function poll() {
     if (checking || stopped) return;
     const targets = [...devices.values()].filter(d => d.push && !(d.push.retryAt > now())).map(d => [d, d.push]);
     if (!targets.length) return;
     checking = true;
     try {
+      await remind(targets).catch(() => {});
       const current = events(await read());
       await Promise.allSettled(targets.map(async ([d, p]) => {
         for (const e of changes(current, p.seen, p.since).slice(0, 6)) {

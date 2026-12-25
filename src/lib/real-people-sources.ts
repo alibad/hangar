@@ -6,14 +6,16 @@ import type { PeopleSource } from "./portfolio-data-shared";
  * this page and the product's own admin page always show the same numbers. See docs/real-people.md.
  */
 
-export type PeopleAnswer = { host: string; name: string; report: FunnelReport } | { host: string; name: string; problem: string };
+/** A report can say its app has no accounts, so the last two steps mean nothing there. */
+export type PeopleReport = FunnelReport & { noAccounts?: true };
+export type PeopleAnswer = { host: string; name: string; report: PeopleReport } | { host: string; name: string; problem: string };
 
 const KEY_NAME = /^FUNNEL_KEY_[A-Z0-9_]+$/;
 const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
 const list = (v: unknown, ok: (row: Record<string, unknown>) => boolean) =>
   Array.isArray(v) && v.every((row) => !!row && typeof row === "object" && ok(row as Record<string, unknown>));
 
-export function isFunnelReport(value: unknown): value is FunnelReport {
+export function isFunnelReport(value: unknown): value is PeopleReport {
   const r = value as FunnelReport | null;
   return !!r && typeof r === "object" && r.schema === FUNNEL_SCHEMA && Number.isFinite(r.generatedAt)
     && (r.countedFrom === null || typeof r.countedFrom === "string")

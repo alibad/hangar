@@ -12,6 +12,19 @@ Open [Products → Instagram](http://127.0.0.1:8003/?products=instagram#products
 6. **Post at next check** goes out when Codex next opens Meta, at 08:00 Dubai. It stays valid until two hours after that check. **Post now** replaces it on an account connected straight to Instagram. **Schedule** opens a Dubai date and time. Through Chrome that time must be at least an hour after the next check. Confirm the exact video, caption, Instagram account and time in the second dialog. Withdraw approval before handoff. Once Meta accepts a schedule, cancel it in Meta. Changing local Focus or pausing an app cannot undo remote delivery.
 7. **Results** shows submitted posts and verified links. Record the observed outcome and next decision. Compare tagged visits and product activity only where attribution is established.
 
+## Reviewing from any phone or computer
+
+[hangar.humanquest.net/go#reels](https://hangar.humanquest.net/go#reels) opens **Reels** in any browser that is paired with this Mac. Pair each browser once from **Mobile view → Connect**. Keep the Mac awake with Hangar running. The page and the videos travel over the encrypted relay, and nothing is stored on the hosted site.
+
+- Accounts that can post come first. Open one, watch the Reel and read its caption. Approve stays off until the video has loaded.
+- **Approve** names the account and the next free evening, then asks once more before it saves. It uses the same checks as **Approve a week**, so a taken evening, a repeated video, a changed Reel or a time the daily check would miss is refused.
+- **Not approved** sends the Reel back with a note. Neither choice posts anything by itself. **Undo** works until the handoff to Instagram.
+- An app with no connected account can have its content approved. It returns for a posting decision once the account is ready.
+
+A paired browser can only list Reels, load a video, approve, send back or undo. It cannot post immediately, edit a caption, change an account or run a delivery. The five operations are fixed in `src/lib/instagram/reels.ts`.
+
+Browsers with notifications on get one reminder a day, from 09:00 Dubai, when an account that can post has finished Reels waiting and nothing lined up for its next evening. The alert names no product. Tapping it opens Reels.
+
 ## Operating the review queue
 
 Use Node 22.22 or later. The roster is local to this machine. Import a vetted roster and its matching set of follow-up briefs with `node scripts/instagram-import-review.mjs <private-studio-directory> <production-folder>`. It verifies each existing draft and clip, never approves, and will refuse a different roster on a repeat run. Keep paths, manifests and credentials out of source control. The only browser destinations enrolled for posting are the two previously verified Meta composers. Account suggestions do not grant authority.

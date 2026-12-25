@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import webpush from "web-push";
-import { createAlerts, events, changes, subscription, messages } from "../relay/alerts.mjs";
+import { createAlerts, reelDay, events, changes, subscription, messages } from "../relay/alerts.mjs";
 import { save } from "../relay/host.mjs";
 
 const sub = { endpoint: "https://web.push.apple.com/fixture", keys: {
@@ -113,4 +113,28 @@ test("worker shows a visible alert, opens only Activity and never approves anyth
   clients.push({url:"https://hangar.humanquest.net/go", focus:async()=>{}, postMessage:data=>{message=data;}});
   await fire("notificationclick",{notification});
   assert.equal(message,"hangar-activity");
+});
+
+test("Reels remind once a day per device, only when an account is due, and open the Reels page", async t => {
+  const dir = mkdtempSync(join(tmpdir(),"hangar-reels-"));
+  let now = Date.parse("2026-12-25T04:00:00Z"), due = 2, asked = 0;
+  const d = { id:"first" }, devices = new Map([[d.id,d]]), sent = [];
+  const service = createAlerts({ dir, devices, persist:() => {}, save, read: async () => [], now:() => now,
+    readReels: async () => { asked++; return due; }, send: async (_dest, payload) => { sent.push(JSON.parse(payload)); } });
+  t.after(() => { service.stop(); rmSync(dir,{recursive:true,force:true}); });
+  await service.handle(d,"push-on",sub);
+  await service.poll();
+  assert.equal(asked,0, "quiet before 9:00 in Dubai");
+  now = Date.parse("2026-12-25T05:01:00Z"); due = 0;
+  await service.poll(); await service.poll();
+  assert.equal(asked,1, "asks at most every 15 minutes");
+  now += 900001; due = 2;
+  await service.poll(); now += 900001; await service.poll();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].body,messages.reels);
+  assert.equal(sent[0].page,"reels");
+  now += 86400000;
+  await service.poll();
+  assert.equal(sent.length,2);
+  assert.equal(reelDay(Date.parse("2026-12-25T18:00:00Z")),null);
 });

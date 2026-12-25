@@ -34,16 +34,19 @@ export function createHost({ dir, port, validate, settings, now = Date.now }) {
   const links = new Map();
   let offer, pending, socket, timer, heartbeat, alive, ready = false, stopped = false, delay = 1000;
   const persist = next => { if (!temporary) save(dir, storage, { devices: [...others, ...next.values()] }); };
-  const alerts = createAlerts({ dir, devices, persist, save, now, read: async () => {
-    const response = await fetch("http://127.0.0.1:" + port + "/api/mobile", {
+  const local = async path => {
+    const response = await fetch("http://127.0.0.1:" + port + "/api/mobile" + path, {
       headers: { "X-Hangar": "1", "X-Source": "hangar-relay" }, cache: "no-store",
       redirect: "error", signal: AbortSignal.timeout(31000),
     });
-    if (!response.ok) throw Error("Activity unavailable");
-    const { rows } = await response.json();
+    if (!response.ok) throw Error("Hangar report unavailable");
+    return response.json();
+  };
+  const alerts = createAlerts({ dir, devices, persist, save, now, read: async () => {
+    const { rows } = await local("");
     if (!Array.isArray(rows)) throw Error("Activity unavailable");
     return rows;
-  } });
+  }, readReels: async () => (await local("/reels")).due });
   const checkExpiry = () => { if (offer && offer.until <= now()) offer = pending = undefined; };
   function manage(action, id) {
     checkExpiry();
@@ -120,9 +123,9 @@ export function createHost({ dir, port, validate, settings, now = Date.now }) {
       } catch { return reply(503, { error: "Could not update notifications. Check Hangar on your Mac and retry." }); }
       finally { link.inflight--; }
     }
-    const isPost = req.op === "handoff";
-    const input = isPost && validate(req.body);
-    if (!(req.op === "activity" || req.op === "portfolio" || (isPost && input))) return reply(400, { error: "Unknown mobile operation." });
+    const isPost = req.op === "handoff" || req.op === "reel";
+    const input = isPost && validate(req.body, req.op);
+    if (!(["activity", "portfolio", "reels"].includes(req.op) || (isPost && input))) return reply(400, { error: "Unknown mobile operation." });
     const source = input && (input.session ? "session:" + input.session : "job:" + input.job);
     if (input && input.action === "start-handoff") {
       const review = link.review;
@@ -130,7 +133,7 @@ export function createHost({ dir, port, validate, settings, now = Date.now }) {
         return reply(409, { error: "Review the handoff again before continuing." });
       link.review = undefined;
     }
-    const suffix = isPost ? "/handoff" : req.op === "portfolio" ? "/portfolio" : "";
+    const suffix = { handoff: "/handoff", reel: "/reels", reels: "/reels", portfolio: "/portfolio" }[req.op] || "";
     link.inflight++;
     try {
       const response = await fetch("http://127.0.0.1:" + port + "/api/mobile" + suffix, {

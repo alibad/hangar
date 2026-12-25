@@ -51,8 +51,8 @@ function read(req: IncomingMessage): Promise<Buffer | null> {
 }
 
 export function mobilePath(method: string, path: string) {
-  if (method === "POST") return path === "/api/mobile/handoff";
-  return method === "GET" && (["/mobile", "/mobile.webmanifest", "/api/mobile", "/api/mobile/portfolio"].includes(path)
+  if (method === "POST") return path === "/api/mobile/handoff" || path === "/api/mobile/reels";
+  return method === "GET" && (["/mobile", "/mobile.webmanifest", "/api/mobile", "/api/mobile/portfolio", "/api/mobile/reels"].includes(path)
     || /^\/icons\/icon-(32|64|192|512)\.png$/.test(path)
     || /^\/_next\/static\/(chunks|css|media)\/[a-zA-Z0-9_./-]+\.(js|css|woff2)$/.test(path) && !path.includes(".."));
 }

@@ -4,12 +4,14 @@ import { broker } from "../../relay/broker.mjs";
 import { temporaryRelay } from "../../relay/temporary.mjs";
 import { funnelLink, readFunnel } from "../../relay/funnel.mjs";
 import { handoffBody } from "./mobile";
+import { reelBody } from "./instagram/reels";
 import { isHostedRuntime } from "./runtime";
 import { tailscaleCommand } from "./tailnet-cli";
 
 const root = process.cwd();
 const dir = join(root, "var", "relay");
 const port = Number(process.env.PORT) || 8003;
+const validate = (body: unknown, op: string) => op === "reel" ? reelBody(body) : handoffBody(body);
 type Host = ReturnType<typeof createHost>;
 type Settings = { origin: string; token: string; temporary?: boolean };
 type Relay = {
@@ -21,11 +23,11 @@ type Relay = {
 const agent = globalThis as typeof globalThis & { hangarRelay?: Relay; startingRelay?: boolean };
 
 function attach(settings: Settings) {
-  return createHost({ dir, port, settings, validate: handoffBody });
+  return createHost({ dir, port, settings, validate });
 }
 
 function stableLink(profile = readFunnel(dir)): Relay {
-  const link = funnelLink({ root, dir, port, validate: handoffBody, command: tailscaleCommand(), profile });
+  const link = funnelLink({ root, dir, port, validate, command: tailscaleCommand(), profile });
   const relay: Relay = { ...link, kind: "funnel", stop(disable) {
     link.stop(disable);
     if (agent.hangarRelay === relay) delete agent.hangarRelay;
