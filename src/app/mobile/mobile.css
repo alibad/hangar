@@ -190,27 +190,3 @@ html:not(.dark) .hm{--pr-new:#995006;--pr-ok:#087658;--pr-fail:#bf3427;--pr-peop
   .hm .pr-tile{gap:4px}
   .hm .pr-tile-icon{height:23px;width:23px}
 }
-
-.hr{scroll-margin-top:12px}
-.hr-review{margin-top:14px}
-.hr-review>h2{display:block;font-size:20px;line-height:1.25;margin:4px 0 8px}
-.hr-video{display:grid;place-items:center;aspect-ratio:9/16;max-height:66dvh;margin:0 auto 14px;border-radius:16px;overflow:hidden;background:var(--workspace-inset);border:1px solid var(--cw-line)}
-.hr-video video{width:100%;height:100%;object-fit:contain;background:#000}
-.hr-video>div{display:grid;justify-items:center;gap:8px;padding:20px;text-align:center;font-size:14px;color:var(--cw-muted)}
-.hr-video progress{width:140px;accent-color:var(--cw-accent)}
-.hr-caption{white-space:pre-wrap;font-size:14px;line-height:1.55}
-.hr-where{display:flex;gap:9px;margin:14px 0;font-size:14px;line-height:1.45}
-.hr-where svg{flex:none;margin-top:2px;color:var(--cw-accent)}
-.hr-actions{display:flex;gap:9px}
-.hr-actions button,.hr-undo,.hr-reasons button{display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--cw-line);border-radius:12px;background:var(--cw-panel);font-weight:600;font-size:14px}
-.hr-actions button{flex:1;min-height:50px}
-.hr-actions .is-main{color:var(--hm-bg);background:var(--cw-accent);border-color:transparent}
-.hr-confirm{display:grid;gap:10px;scroll-margin-bottom:calc(88px + env(safe-area-inset-bottom))}
-.hr-confirm p{margin:0}
-.hr-reasons{display:flex;flex-wrap:wrap;gap:7px}
-.hr-reasons button{padding:0 12px;font-weight:550;font-size:13px}
-.hr-reasons button[aria-pressed=true]{border-color:var(--cw-accent);color:var(--cw-accent)}
-.hr-confirm textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--cw-line);border-radius:12px;background:var(--hm-bg);color:var(--cw-ink);resize:vertical}
-.hr-confirm textarea:focus-visible{outline:2px solid var(--cw-accent);outline-offset:1px}
-.hr-undo{flex:none;padding:0 12px;font-size:13px}
-.hr .hm-row .pr-emblem{width:38px;height:38px;flex:none}

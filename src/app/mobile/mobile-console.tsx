@@ -251,7 +251,7 @@ export default function MobileConsole({ request, phoneSettings, pairing, homePat
   useEffect(() => {
     const connect = () => {
       if (location.hash === "#connect") setPage("Connect");
-      if (location.hash === "#reels") { setPage("Reels"); pick(""); setWaiting(false); }
+      if (/^#reels(\/|$)/.test(location.hash)) { setPage("Reels"); pick(""); setWaiting(false); }
     };
     const fromNotification = (event: MessageEvent) => {
       if (!["hangar-activity", "hangar-reels"].includes(event.data) || event.origin !== location.origin) return;
@@ -281,7 +281,7 @@ export default function MobileConsole({ request, phoneSettings, pairing, homePat
     setWaiting(true); pick("job:" + id); window.scrollTo(0, 0); void feed.refresh(true);
   };
   const change = (next: Page) => {
-    if (picked || ["#connect", "#reels"].includes(location.hash)) history.replaceState(null, "", homePath);
+    if (picked || location.hash === "#connect" || location.hash.startsWith("#reels")) history.replaceState(null, "", homePath);
     setPage(next); pick(""); setWaiting(false); window.scrollTo(0, 0);
   };
   const error = work ? feed.error : portfolio.error || feed.error;

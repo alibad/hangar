@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { statfs } from "node:fs/promises";
+import { readFile, statfs } from "node:fs/promises";
 import { DATA_DIR } from "@/lib/db";
 import { atlasBase } from "@/lib/fleet";
 import { islandStore } from "@/lib/island-store";
@@ -10,7 +10,7 @@ import {
   productPriority,
   type PriorityAtlas,
 } from "@/lib/project-priorities";
-import { readPortfolio } from "@/lib/portfolio-data";
+import { PORTFOLIO_DIR, readPortfolio } from "@/lib/portfolio-data";
 import { brandBriefs } from "@/lib/portfolio-data-shared";
 import {
   openStudio,
@@ -33,12 +33,14 @@ import {
   type Account,
 } from "./store";
 import { inspectDestination, type LinkReport } from "./destinations";
-import { reviewProducts, reviewAction, reviewWeek } from "./dispatch";
+import { keepReels, passedReels, passReels, reviewProducts, reviewAction, reviewWeek } from "./dispatch";
 import { libraryId, metaObservation, worldLogo } from "./portfolio";
 import { brandMark } from "./marks";
 import { week } from "./plan";
 import { postiz } from "./postiz";
 import { produce, ideas, ingest, readClip } from "./media";
+import { artwork, mailLog, mailSettings, renderDigest, sendReview, setMailFrequency } from "./mail";
+import { reelBoard, type ReelBoard } from "./reels";
 
 export const root = join(DATA_DIR, "instagram");
 type Db = ReturnType<typeof openStudio>;
@@ -106,6 +108,10 @@ function initial(id: string, label: string): Brand {
     revision: 0,
   };
 }
+function mailState(db: Db): Studio["mail"] {
+  const settings = mailSettings(db), log = mailLog(db);
+  return settings && { to: settings.to, every: settings.every, ...(log ? { log: { at: log.at, status: log.status, detail: log.detail } } : {}) };
+}
 export async function state(db: Db): Promise<Studio> {
   const { apps: focusedApps, ungrouped, image } = await focused();
   const { accounts } = readPortfolio();
@@ -157,7 +163,22 @@ export async function state(db: Db): Promise<Studio> {
     ungrouped,
     maintenance: db.get("maintenance"),
     maintenanceErrors: db.get("maintenanceErrors"),
+    mail: mailState(db),
   };
+}
+export const board = async (db: Db) => reelBoard(await state(db), Date.now(), passedReels(db));
+const art = artwork(root, (name) => {
+  check(/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(name) && !name.includes(".."), "Unknown logo.");
+  return readFile(join(PORTFOLIO_DIR, "marks", name + ".png"));
+});
+const logos = (from: ReelBoard) => {
+  const { marks } = readPortfolio();
+  return Object.fromEntries(from.accounts.flatMap((a) => (Object.hasOwn(marks, a.host) ? [[a.host, marks[a.host]]] : [])));
+};
+/** Today’s review email as a page, with its pictures inside. */
+export async function mailPreview(db: Db) {
+  const current = await board(db);
+  return (await renderDigest(current, art, { logos: logos(current), inline: true })).digest.html;
 }
 function selected(db: Db, id: string, rev: number, host: string) {
   const p = db.card(id, rev);
@@ -298,6 +319,13 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
     db.save(updated, "receipt checked");
     return;
   }
+  if (op === "mail-every") return setMailFrequency(db, body.every);
+  if (op === "mail-send") {
+    check(body.mode === "now" || body.mode === "scheduled", "Choose when to send.");
+    const log = await sendReview(db, () => board(db), logos, art, body.mode);
+    check(body.mode === "scheduled" || log?.status === "sent", log?.detail ?? "The email wasn’t sent.", 502);
+    return;
+  }
   const current = await state(db);
   if (op.startsWith("setup-")) {
     return changeSignup(db, current.review ?? [], current.brands, body);
@@ -423,6 +451,8 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
     return;
   }
   if (op === "review-week") return reviewWeek(db, root, b, body, () => checkDestination(db, b));
+  if (op === "review-keep") return keepReels(db, root, b, body);
+  if (op === "review-pass") return db.tx(() => passReels(db, b.id, body.ids));
   const p = selected(db, field(body.id, 64), Number(body.revision), b.id);
   if (op.startsWith("review-")) return reviewAction(db, root, b, p, body, () => checkDestination(db, b));
   if (op === "record-reel") {

@@ -42,7 +42,7 @@ test("a content signoff returns for a posting decision once the account is ready
   assert.equal(ready.decided.length, 0);
 });
 
-test("a browser can send only the five Reel operations, with exact fields", () => {
+test("a browser can send only the known Reel operations, with exact fields", () => {
   const base = { host: "app.test", id: "one", revision: 1, profileRevision: 2 };
   const schedule = { action: "schedule", ...base, hash, handle: "app", when: "2026-12-25T15:00:00.000Z" };
   const good = [schedule, { action: "clip", id: "one", hash, part: 0 }, { action: "content", ...base, hash },

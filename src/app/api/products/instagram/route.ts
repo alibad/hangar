@@ -1,5 +1,5 @@
 import { fleetGuard } from "@/lib/fleet";
-import { action, root, state } from "@/lib/instagram/studio";
+import { action, mailPreview, root, state } from "@/lib/instagram/studio";
 import { openStudio, check, StudioError } from "@/lib/instagram/store";
 import { readClip } from "@/lib/instagram/media";
 
@@ -30,6 +30,9 @@ async function handle(req: Request) {
         headers: { ...attrs, "Content-Range": `bytes ${start}-${end}/${bytes.length}` },
       });
     }
+    if (req.method === "GET" && params.get("mail") === "preview")
+      return new Response(await mailPreview(db), { headers: { ...headers, "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'" } });
     if (req.method === "POST") {
       const upload = req.headers.get("content-type") === "video/mp4";
       const max = upload ? 64 * 1024 * 1024 : 24000;
