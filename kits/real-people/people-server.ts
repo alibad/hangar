@@ -3,7 +3,7 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { FEATURE, isMonth, isSoftware, SOURCES, VISITOR_ID } from "./people-rules";
-import { buildFunnelReport, FUNNEL_RANGES, utcDay, type FunnelReport, type VisitorRecord } from "./real-people";
+import { buildFunnelReport, FUNNEL_RANGES, funnelPeople, utcDay, type FunnelReport, type VisitorRecord } from "./real-people";
 
 /** What a store keeps for one browser. */
 export interface StoredVisitor extends VisitorRecord {
@@ -166,7 +166,8 @@ export function createPeople(options: PeopleOptions) {
       }
     },
 
-    /** GET /api/admin/funnel, for an admin's ID token or the read-only key. Counts only. */
+    /** GET /api/admin/funnel, for an admin's ID token or the read-only key. The key gets counts; an admin also gets one
+     *  unnamed row per person, so a number on the admin page can open what it counts. */
     async report(req: Request): Promise<Response> {
       const token = bearer(req);
       const key = options.readKey?.()?.trim() ?? "";
@@ -177,7 +178,9 @@ export function createPeople(options: PeopleOptions) {
         if (!store) return answer({ error: "The funnel's store is not connected yet." }, 503);
         const now = Date.now();
         const { visitors, firstSeenAt } = await store.read(now - Math.max(...FUNNEL_RANGES) * 86_400_000, now);
-        const report: PeopleReport = buildFunnelReport(options.app, onePerPerson(visitors), now, firstSeenAt);
+        const people = onePerPerson(visitors);
+        const report: PeopleReport = buildFunnelReport(options.app, people, now, firstSeenAt);
+        if (!byKey) report.people = funnelPeople(people);
         for (const w of report.windows) for (const s of w.steps) if (s.key === "active") s.means = ACTIVE_MEANS;
         if (!options.account) report.noAccounts = true;
         return answer(report);

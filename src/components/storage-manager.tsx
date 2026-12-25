@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts, Rows, Section, useDetails, type Row } from "../../kits/admin/admin-kit";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -341,6 +342,38 @@ export default function StorageManager() {
     setMode("overview");
   }
 
+  const { open, leave } = useDetails();
+  const show = (next: typeof mode, root?: string) => leave(() => { if (root) setActiveDrive(root); setMode(next); });
+  const driveRow = (drive: Drive, size: number, note: string, of: number): Row => ({
+    key: drive.root, label: drive.label || drive.root, sub: drive.scannedAt ? `indexed ${relativeTime(drive.scannedAt)}` : "not indexed yet",
+    value: formatBytes(size), note, part: of ? size / of : 0, onOpen: () => openDrive(drive),
+  });
+  const fileRow = (row: Record<string, unknown>, kind: "file" | "folder"): Row => {
+    const item = itemFromRow(row, kind);
+    return { key: item.path, label: item.name, sub: item.path, value: formatBytes(item.size), onOpen: () => leave(() => { setActiveDrive(item.root); void browse(kind === "folder" ? item.path : item.path.replace(/[\\/][^\\/]*$/, "") || item.root); }) };
+  };
+  function openDrive(drive: Drive) {
+    const kinds = overview.categories.filter((row) => String(row.root) === drive.root).map((row) => ({ name: String(row.category || "Other"), size: Number(row.size || 0), files: Number(row.files || 0) })).toSorted((a, b) => b.size - a.size);
+    const watching = overview.watchers[drive.root]?.alive;
+    open({ kicker: "Drive", title: drive.label || drive.root, value: formatBytes(drive.usedBytes), sub: `used of ${formatBytes(drive.totalBytes)}`, body: <>
+      <Facts facts={[{ label: "Free", value: formatBytes(Math.max(0, drive.totalBytes - drive.usedBytes)) }, { label: "Files indexed", value: drive.fileCount.toLocaleString() }, { label: "Watching changes", value: watching ? "Yes" : "No", onOpen: () => show("changes", drive.root) }]} />
+      <Section title="By kind of file"><Rows empty="Index this drive to see what fills it." rows={kinds.map((kind) => ({ key: kind.name, label: kind.name, value: formatBytes(kind.size), note: `${kind.files.toLocaleString()} files`, part: kind.size / (kinds[0].size || 1), onOpen: () => show("overview", drive.root) }))} /></Section>
+      <Section title="Largest folders"><Rows empty="Not indexed yet." limit={10} rows={overview.topFolders.filter((row) => String(row.root) === drive.root).map((row) => fileRow(row, "folder"))} /></Section>
+      <Section title="Largest files"><Rows empty="Not indexed yet." limit={10} rows={overview.largestFiles.filter((row) => String(row.root) === drive.root).map((row) => fileRow(row, "file"))} /></Section>
+    </> });
+  }
+  const openUsed = () => open({ kicker: "Storage", title: "Physical usage", value: formatBytes(totalUsed), sub: `of ${formatBytes(totalCapacity)} on ${physicalDrives.length} drives`, body: <Rows rows={physicalDrives.toSorted((a, b) => b.usedBytes - a.usedBytes).map((drive) => driveRow(drive, drive.usedBytes, `${drive.totalBytes ? Math.round((100 * drive.usedBytes) / drive.totalBytes) : 0}% full`, drive.totalBytes))} empty="No drives found." /> });
+  const openIndexed = () => open({ kicker: "Storage", title: "Indexed", value: formatBytes(indexedTotal), sub: "files Hangar has read the names and sizes of", body: <Rows rows={overview.drives.toSorted((a, b) => b.indexedBytes - a.indexedBytes).map((drive) => driveRow(drive, drive.indexedBytes, `${drive.fileCount.toLocaleString()} files`, drive.usedBytes))} empty="No drives found." /> });
+  const openChanges = () => {
+    const kinds = new Map<string, number>();
+    for (const row of overview.recentChanges) kinds.set(String(row.event), (kinds.get(String(row.event)) ?? 0) + 1);
+    open({ kicker: "Storage", title: "Recent changes", value: overview.recentChanges.length.toLocaleString(), sub: "files and folders that changed on the drives being watched", body: <>
+      {kinds.size > 0 && <Facts facts={[...kinds].map(([label, value]) => ({ label, value: value.toLocaleString() }))} />}
+      <Section title="Newest"><Rows empty="Nothing captured. Turn on Watch changes for a drive." rows={overview.recentChanges.map((row) => ({ key: String(row.id), label: storageName(row.path), sub: String(row.path), value: String(row.event), note: relativeTime(String(row.observed_at)), onOpen: () => show("changes") }))} /></Section>
+      <Section title="Who is listening"><Rows empty="No drives." rows={overview.drives.map((drive) => ({ key: drive.root, label: drive.label || drive.root, value: overview.watchers[drive.root]?.alive ? "Watching" : "Off", onOpen: () => openDrive(drive) }))} /></Section>
+    </> });
+  };
+
   async function submitMove() {
     if (!moveTarget || !destination.trim()) return;
     await action("move", { action: "move", source: moveTarget.path, destinationDirectory: destination.trim(), conflict });
@@ -362,10 +395,10 @@ export default function StorageManager() {
       {error && <div className="storage-alert" role="alert"><AlertTriangle className="h-4 w-4" /><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss error"><X className="h-3.5 w-3.5" /></button></div>}
 
       <section className="storage-kpis" aria-label="Storage summary">
-        <div><span>Physical usage</span><strong>{formatBytes(totalUsed)}</strong><small>{formatBytes(Math.max(0, totalCapacity - totalUsed))} free</small></div>
-        <div><span>Indexed metadata</span><strong>{formatBytes(indexedTotal)}</strong><small>{overview.drives.reduce((sum, drive) => sum + drive.fileCount, 0).toLocaleString()} files understood</small></div>
-        <div><span>Change stream</span><strong>{overview.recentChanges.length.toLocaleString()}</strong><small>{Object.values(overview.watchers).filter((watcher) => watcher.alive).length} drives listening</small></div>
-        <div><span>Potential duplicates</span><strong>{duplicateCandidates.length || "—"}</strong><small>open Duplicates to analyze</small></div>
+        <button type="button" className="stat-open" onClick={openUsed}><span>Physical usage</span><strong>{formatBytes(totalUsed)}</strong><small>{formatBytes(Math.max(0, totalCapacity - totalUsed))} free</small></button>
+        <button type="button" className="stat-open" onClick={openIndexed}><span>Indexed metadata</span><strong>{formatBytes(indexedTotal)}</strong><small>{overview.drives.reduce((sum, drive) => sum + drive.fileCount, 0).toLocaleString()} files understood</small></button>
+        <button type="button" className="stat-open" onClick={openChanges}><span>Change stream</span><strong>{overview.recentChanges.length.toLocaleString()}</strong><small>{Object.values(overview.watchers).filter((watcher) => watcher.alive).length} drives listening</small></button>
+        <button type="button" className="stat-open" onClick={() => setMode("duplicates")}><span>Potential duplicates</span><strong>{duplicateCandidates.length || "—"}</strong><small>open Duplicates to analyze</small></button>
       </section>
 
       <section className="storage-drive-strip" aria-label="Drives">

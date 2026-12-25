@@ -3,7 +3,8 @@
 // The funnel as an app's own admin page shows it. It brings its own styles and takes its text color from the page, so
 // it fits a light or a dark theme; give it the app's accent color.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { makeFunnelDrill, type FunnelUi } from "./funnel-drill";
 import { FUNNEL_SCHEMA, type FunnelRange, type FunnelReport, type FunnelWindow } from "./real-people";
 
 const CSS = `
@@ -32,6 +33,11 @@ const CSS = `
 .rpf-days i{display:block;background:var(--rpf-accent)}
 .rpf-days i:first-child{border-radius:3px 3px 0 0;opacity:.38}
 .rpf-days i:first-child:last-child{opacity:1}
+.rpf button.rpf-go{display:block;width:100%;min-height:0;margin:-6px -8px;padding:6px 8px;width:calc(100% + 16px);text-align:left}
+.rpf button.rpf-go:hover{background:var(--rpf-soft)}
+.rpf-go .rpf-row b::after{content:"›";margin-left:8px;opacity:.5;font-weight:400}
+.rpf-days button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0;min-height:0;padding:0;border-radius:3px 3px 0 0}
+.rpf-days button:hover{background:var(--rpf-soft)}
 .rpf-note{padding:40px 18px;border:1px dashed var(--rpf-line);border-radius:14px;text-align:center}
 .rpf-note button{margin-top:12px;border:1px solid var(--rpf-line)}
 `;
@@ -58,13 +64,17 @@ function Frame({ accent, children }: { accent: string; children: ReactNode }) {
   );
 }
 
+/** A row that opens its details when there is somewhere to open them. */
+const Go = ({ onOpen, children }: { onOpen?: () => void; children: ReactNode }) =>
+  onOpen ? <button type="button" className="rpf-go" onClick={onOpen}>{children}</button> : <>{children}</>;
+
 const Bar = ({ part, whole }: { part: number; whole: number }) => (
-  <div className="rpf-track" aria-hidden="true">
+  <span className="rpf-track" aria-hidden="true" style={{ display: "block" }}>
     {part > 0 && <i style={{ width: `max(4px, ${(100 * part) / whole}%)` }} />}
-  </div>
+  </span>
 );
 
-function List({ title, empty, rows }: { title: string; empty: string; rows: { name: string; count: number; note?: string }[] }) {
+function List({ title, empty, rows }: { title: string; empty: string; rows: { name: string; count: number; note?: string; onOpen?: () => void }[] }) {
   const top = Math.max(1, ...rows.map((r) => r.count));
   return (
     <div className="rpf-card">
@@ -73,14 +83,16 @@ function List({ title, empty, rows }: { title: string; empty: string; rows: { na
         <ul>
           {rows.map((r) => (
             <li key={r.name}>
-              <div className="rpf-row">
-                <span>{words(r.name)}</span>
-                <span>
-                  <b>{r.count.toLocaleString("en")}</b>
-                  {r.note && <small>{r.note}</small>}
+              <Go onOpen={r.onOpen}>
+                <span className="rpf-row">
+                  <span>{words(r.name)}</span>
+                  <span>
+                    {r.note && <small style={{ marginRight: 8 }}>{r.note}</small>}
+                    <b>{r.count.toLocaleString("en")}</b>
+                  </span>
                 </span>
-              </div>
-              <Bar part={r.count} whole={top} />
+                <Bar part={r.count} whole={top} />
+              </Go>
             </li>
           ))}
         </ul>
@@ -91,7 +103,7 @@ function List({ title, empty, rows }: { title: string; empty: string; rows: { na
   );
 }
 
-function Days({ window: w, from }: { window: FunnelWindow; from: string }) {
+function Days({ window: w, from, onDay }: { window: FunnelWindow; from: string; onDay?: (date: string) => void }) {
   // Days before counting began have no number, not a zero.
   const days = w.daily.filter((d) => d.date >= from);
   const top = Math.max(1, ...days.map((d) => d.visited));
@@ -101,13 +113,19 @@ function Days({ window: w, from }: { window: FunnelWindow; from: string }) {
       <h2>New people per day</h2>
       {/* Few days stay narrow bars, and the dates stay under the first and the last. */}
       <div style={{ maxWidth: Math.max(120, days.length * 38) }}>
-        <div className="rpf-days" role="img" aria-label={`New people per day, at most ${top} on one day`}>
-          {days.map((d) => (
-            <span key={d.date} title={`${shortDate(d.date)}: ${people(d.visited)}, ${d.engaged} engaged`}>
-              {d.visited > d.engaged && <i style={{ height: `${(100 * (d.visited - d.engaged)) / top}%` }} />}
-              {d.engaged > 0 && <i style={{ height: `${(100 * d.engaged) / top}%` }} />}
-            </span>
-          ))}
+        <div className="rpf-days" role={onDay ? "group" : "img"} aria-label={`New people per day, at most ${top} on one day`}>
+          {days.map((d) => {
+            const title = `${shortDate(d.date)}: ${people(d.visited)}, ${d.engaged} engaged`;
+            const bars = (
+              <>
+                {d.visited > d.engaged && <i style={{ height: `${(100 * (d.visited - d.engaged)) / top}%` }} />}
+                {d.engaged > 0 && <i style={{ height: `${(100 * d.engaged) / top}%` }} />}
+              </>
+            );
+            return onDay && d.visited
+              ? <button key={d.date} type="button" title={title} aria-label={title} onClick={() => onDay(d.date)}>{bars}</button>
+              : <span key={d.date} title={title}>{bars}</span>;
+          })}
         </div>
         <div className="rpf-dates">
           <small>{shortDate(days[0].date)}</small>
@@ -119,9 +137,11 @@ function Days({ window: w, from }: { window: FunnelWindow; from: string }) {
   );
 }
 
-export function FunnelView({ report, accent = "#6366f1" }: { report: FunnelReport; accent?: string }) {
+/** With `ui`, every number opens the visits it counts. */
+export function FunnelView({ report, accent = "#6366f1", ui }: { report: FunnelReport; accent?: string; ui?: FunnelUi }) {
   const [range, setRange] = useState<FunnelRange>(30);
   const w = report.windows.find((x) => x.days === range) ?? report.windows[0];
+  const drill = useMemo(() => (ui && w ? makeFunnelDrill(report, w, ui) : null), [report, w, ui]);
   if (!report.countedFrom || !w) {
     return (
       <Frame accent={accent}>
@@ -148,40 +168,48 @@ export function FunnelView({ report, accent = "#6366f1" }: { report: FunnelRepor
         <ol>
           {w.steps.map((s, i) => (
             <li key={s.key}>
-              <div className="rpf-row">
-                <span>{s.label}</span>
-                <span>
-                  <b>{s.people.toLocaleString("en")}</b>
-                  {i > 0 && <small>{share(s.people, w.steps[i - 1].people)} of {w.steps[i - 1].label.toLowerCase()}</small>}
+              <Go onOpen={drill ? () => drill.step(s.key) : undefined}>
+                <span className="rpf-row">
+                  <span>{s.label}</span>
+                  <span>
+                    {i > 0 && <small style={{ marginRight: 8 }}>{share(s.people, w.steps[i - 1].people)} of {w.steps[i - 1].label.toLowerCase()}</small>}
+                    <b>{s.people.toLocaleString("en")}</b>
+                  </span>
                 </span>
-              </div>
-              <Bar part={s.people} whole={top} />
+                <Bar part={s.people} whole={top} />
+              </Go>
               <p>{s.means}</p>
             </li>
           ))}
         </ol>
-        <p style={{ marginTop: 14 }}>{share(w.cameBack, top)} came back on a later day ({people(w.cameBack)}).</p>
+        <div style={{ marginTop: 18 }}>
+          <Go onOpen={drill?.cameBack}>
+            <span className="rpf-row"><span>Came back on a later day</span><span><small style={{ marginRight: 8 }}>{share(w.cameBack, top)}</small><b>{w.cameBack.toLocaleString("en")}</b></span></span>
+          </Go>
+        </div>
       </div>
-      <Days window={w} from={report.countedFrom} />
+      <Days window={w} from={report.countedFrom} onDay={drill ? (date) => drill.day(date) : undefined} />
       <div className="rpf-two">
         <List title="Where they came from" empty="Nobody new in this range."
-          rows={w.sources.map((s) => ({ name: s.source, count: s.visited, note: `${share(s.engaged, s.visited)} engaged` }))} />
+          rows={w.sources.map((s) => ({ name: s.source, count: s.visited, note: `${share(s.engaged, s.visited)} engaged`, onOpen: drill ? () => drill.source(s.source) : undefined }))} />
         <List title="What they used" empty="Nobody has used a feature in this range."
-          rows={w.features.map((f) => ({ name: f.name, count: f.people }))} />
+          rows={w.features.map((f) => ({ name: f.name, count: f.people, onOpen: drill ? () => drill.feature(f.name) : undefined }))} />
       </div>
       <p>
         Left out: bots and page loads nobody touched, {staff} staff {staff === 1 ? "browser" : "browsers"}, and {existingMembers} from
         people who already had an account. Your own browser is left out once you have signed in on it.
+        {drill && <button type="button" onClick={drill.leftOut} style={{ textDecoration: "underline", fontSize: 12 }}>What is left out</button>}
       </p>
     </Frame>
   );
 }
 
 /** Loads the app's own report with the signed-in admin's ID token and shows it. */
-export function RealPeopleFunnel({ getToken, accent = "#6366f1", endpoint = "/api/admin/funnel" }: {
+export function RealPeopleFunnel({ getToken, accent = "#6366f1", endpoint = "/api/admin/funnel", ui }: {
   getToken: () => Promise<string>;
   accent?: string;
   endpoint?: string;
+  ui?: FunnelUi;
 }) {
   const [report, setReport] = useState<FunnelReport | null>(null);
   const [problem, setProblem] = useState("");
@@ -207,7 +235,7 @@ export function RealPeopleFunnel({ getToken, accent = "#6366f1", endpoint = "/ap
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint, attempt]);
 
-  if (report) return <FunnelView report={report} accent={accent} />;
+  if (report) return <FunnelView report={report} accent={accent} ui={ui} />;
   return (
     <Frame accent={accent}>
       <div className="rpf-note" role={problem ? "alert" : "status"}>

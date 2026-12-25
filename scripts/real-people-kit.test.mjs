@@ -106,6 +106,22 @@ function world(kind, { accounts = {}, options = {} } = {}) {
   };
 }
 
+test("only an admin's report lists people, and without names or ids", async (t) => {
+  mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.parse("2026-12-30T10:00:00Z") });
+  t.after(() => mock.timers.reset());
+  const w = world("firestore", { accounts: { tok: { uid: "u1", createdAt: Date.now(), staff: false } } });
+  await w.open("/");
+  await w.input();
+  client.personSignedIn("u1", async () => "tok");
+  await settle();
+  assert.equal("people" in (await (await w.report(KEY)).json()), false, "Hangar's key gets counts only");
+  const { people } = await (await w.report("admin")).json();
+  assert.equal(people.length, 1);
+  const raw = JSON.stringify(people);
+  for (const secret of ["u1", accountCode("u1"), localStorage.getItem(client.PERSON_KEY)]) assert.equal(raw.includes(secret), false);
+  w.close();
+});
+
 for (const kind of Object.keys(stores)) {
   test(`${kind}: one person from first visit to active member, each step sent once`, async (t) => {
     mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.parse("2026-12-30T10:00:00Z") });

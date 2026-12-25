@@ -9,6 +9,7 @@ import type { CampaignSummary } from "@/lib/distribution-campaign-shared";
 import type { DistributionRead } from "@/lib/product-distribution-shared";
 import type { ProductsResponse } from "@/lib/products-shared";
 import { workspaceResponse } from "@/lib/workspace-response";
+import type { ProductsDrill } from "./products-drill";
 import { AppMark, appAccent } from "./distribution-portfolio";
 import "./portfolio-plan.css";
 
@@ -61,8 +62,8 @@ function titleStatus(entry: Entry, campaignsLoading: boolean) {
   return entry.starter || entry.plan ? "Proposed experiment" : "Needs a brief";
 }
 
-export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }: {
-  data: ProductsResponse; atlas: PriorityAtlas | null; atlasError: string; onPriorities: () => void;
+export default function PortfolioPlan({ data, drill, atlas, atlasError, onPriorities }: {
+  data: ProductsResponse; drill: ProductsDrill | null; atlas: PriorityAtlas | null; atlasError: string; onPriorities: () => void;
 }) {
   const [campaigns, setCampaigns] = useState<CampaignSummary[] | null>(null);
   const [campaignError, setCampaignError] = useState("");
@@ -78,7 +79,7 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
     return () => controller.abort();
   }, []);
 
-  const { entries, projectOnly, projectCount } = useMemo(() => {
+  const { entries, projectOnly, focused } = useMemo(() => {
     const visible = atlas?.repos.filter(project => !project.hidden) ?? [];
     const active = visible.filter(project => project.attention === "focus");
     const allCampaigns = new Map(campaigns?.map(campaign => [campaign.host, campaign]));
@@ -98,7 +99,7 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
       }];
     }).sort((a, b) => a.app.label.localeCompare(b.app.label));
     const covered = new Set(entries.flatMap(entry => entry.projects.map(project => project.id)));
-    return { entries, projectOnly: active.filter(project => !covered.has(project.id)).sort((a, b) => a.name.localeCompare(b.name)), projectCount: active.length };
+    return { entries, projectOnly: active.filter(project => !covered.has(project.id)).sort((a, b) => a.name.localeCompare(b.name)), focused: active };
   }, [data, atlas, campaigns, activity]);
 
   // In the order the starters are written, not the order the entries are sorted.
@@ -111,14 +112,19 @@ export default function PortfolioPlan({ data, atlas, atlasError, onPriorities }:
   const shownProjects = projectOnly.filter(project => matches(project.name, project.fullName, project.meaning?.purpose, project.description));
   const loading = !campaigns && !campaignError;
 
+  const entryRow = (entry: Entry) => {
+    const product = data.products.find(p => entry.app.productIds.includes(p.id));
+    return { key: entry.app.id, label: entry.app.label, sub: entry.campaign?.title ?? entry.app.detail, value: titleStatus(entry, loading), onOpen: product && drill ? () => drill.product(product) : undefined };
+  };
+
   return <section className="pp" aria-label="Portfolio plan">
     <header className="pp-hero">
-      <div><h3>Portfolio plan</h3><p>See what to put in front of people, what to measure, and which focused projects still need a decision.</p></div>
-      <dl className="pp-counts">
-        <div><dt>Products in Focus</dt><dd>{atlas ? entries.length : "–"}</dd></div>
-        <div><dt>Products with campaigns</dt><dd>{atlas && campaigns ? entries.filter(entry => entry.campaign).length : "–"}</dd></div>
-        <div><dt>Map projects in Focus</dt><dd>{atlas ? projectCount : "–"}</dd></div>
-      </dl>
+      <div><p>See what to put in front of people, what to measure, and which focused projects still need a decision.</p></div>
+      <div className="pp-counts">
+        <button type="button" disabled={!atlas} onClick={() => drill?.list("Products in Focus", "starred, or their projects are", entries.map(entryRow), "Pick priorities to add one.")}><span>Products in Focus</span><b>{atlas ? entries.length : "–"}</b></button>
+        <button type="button" disabled={!atlas || !campaigns} onClick={() => drill?.list("Products with campaigns", "have a saved campaign", entries.filter(entry => entry.campaign).map(entryRow), "No campaign is saved yet.")}><span>Products with campaigns</span><b>{atlas && campaigns ? entries.filter(entry => entry.campaign).length : "–"}</b></button>
+        <button type="button" disabled={!atlas} onClick={() => drill?.projects(focused)}><span>Map projects in Focus</span><b>{atlas ? focused.length : "–"}</b></button>
+      </div>
     </header>
     {atlasError && <p className="pr-error" role="alert">{atlasError}</p>}
     {!atlas && !atlasError && <p role="status">Reading your Focus list from World…</p>}

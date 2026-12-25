@@ -19,6 +19,7 @@ import {
   useUsageLinks,
   type UsageProject,
 } from "@/components/usage-links";
+import { Facts, Rows, Section, useDetails, type Row } from "../../kits/admin/admin-kit";
 import { openProject } from "@/lib/project-nav";
 import {
   filterUsage,
@@ -288,6 +289,49 @@ function AssistantUsage({
     ...days.map((d) => (metric === "tokens" ? d.tokens : d.cost)),
   );
   const sessions = new Set(rows.map((r) => `${r.source}:${r.session}`)).size;
+  const { open, leave } = useDetails();
+  type Group = ReturnType<typeof groupUsage>[number];
+  type Split = "model" | "project" | "session" | "day";
+  const SPLITS: Record<Split, string> = { model: "By model", project: "By project", session: "By task", day: "By day" };
+  const nameOf = (by: Split, key: string) =>
+    by === "project" ? projectsByKey.get(key)?.label || key
+      : by === "session" ? links.sessions?.get(key)?.title || `Task ${key.split(":")[1]?.slice(0, 8) ?? key}`
+      : by === "day" ? dayLabel(key) : key;
+  const showOnPage = (by: Split, key: string) =>
+    leave(() => (by === "project" ? focusProject : by === "session" ? focusTask : by === "model" ? focusModel : focusDay)(key));
+  /** Some usage, split every way it was not already split. */
+  const openUsage = (title: string, members: UsageRow[], kicker: string, done: Split[], here?: () => void) => {
+    const t = sumUsage(members);
+    open({
+      kicker, title, value: compact(t.totalTokens), sub: `tokens, ${dates.from || "all time"} to ${to}`,
+      body: <>
+        <Facts facts={[
+          { label: "Input", value: compact(t.input), sub: `${compact(t.cached)} from cache` },
+          { label: "Output", value: compact(t.output), sub: `${compact(t.reasoning)} reasoning` },
+          { label: "Usage updates", value: number(t.calls) },
+          { label: "API-rate estimate", value: estimate(t) },
+        ]} />
+        {here && <Section title="On the page"><Rows rows={[{ key: "here", label: `Show only ${title}`, sub: "Filters the charts and table to this", onOpen: here }]} /></Section>}
+        {(["model", "project", "session", "day"] as const).filter((by) => !done.includes(by)).map((by) => (
+          <Section key={by} title={SPLITS[by]}><Rows rows={splitRows(members, by, (g) => g.totalTokens, compact, done)} limit={8} /></Section>
+        ))}
+      </>,
+    });
+  };
+  function splitRows(members: UsageRow[], by: Split, of: (g: Group) => number, show: (v: number) => string, done: Split[] = []): Row[] {
+    const all = groupUsage(members, by, by === "project" ? projectOf : by === "session" ? taskOf : undefined).filter((g) => of(g) > 0);
+    const most = Math.max(1e-9, ...all.map(of));
+    return all.sort((a, b) => (by === "day" ? b.key.localeCompare(a.key) : of(b) - of(a))).map((g) => ({
+      key: g.key, label: nameOf(by, g.key), sub: by === "session" ? undefined : `${number(g.sessions)} ${g.sessions === 1 ? "task" : "tasks"}`,
+      value: show(of(g)), part: of(g) / most,
+      onOpen: () => openUsage(nameOf(by, g.key), g.members, SPLITS[by].slice(3), [...done, by], () => showOnPage(by, g.key)),
+    }));
+  }
+  /** One of the numbers at the top, split by model, project, task and day. */
+  const openTotal = (title: string, value: string, sub: string, of: (g: Group) => number, show: (v: number) => string) =>
+    open({ kicker: "AI usage", title, value, sub, body: (["model", "project", "session", "day"] as const).map((by) => (
+      <Section key={by} title={SPLITS[by]}><Rows rows={splitRows(rows, by, of, show)} limit={8} /></Section>
+    )) });
   const selectRange = (value: string) => {
     setRange(value);
     if (value === "custom") return;
@@ -464,11 +508,13 @@ function AssistantUsage({
               value={compact(totals.totalTokens)}
               exact={number(totals.totalTokens)}
               note={`${number(totals.calls)} usage updates · ${number(sessions)} tasks`}
+              onOpen={() => openTotal("Total tokens", compact(totals.totalTokens), `${number(totals.totalTokens)} tokens in ${number(sessions)} tasks`, (g) => g.totalTokens, compact)}
             />
             <Kpi
               label="Input / output"
               value={`${compact(totals.input)} / ${compact(totals.output)}`}
               note="Cached tokens included in input"
+              onOpen={() => openTotal("Output", compact(totals.output), `tokens written, from ${compact(totals.input)} tokens read`, (g) => g.output, compact)}
             />
             <Kpi
               label="Input from cache"
@@ -478,6 +524,7 @@ function AssistantUsage({
                   : "—"
               }
               note={`${compact(totals.cached)} cached input tokens`}
+              onOpen={() => openTotal("Input from cache", compact(totals.cached), `of ${compact(totals.input)} input tokens`, (g) => g.cached, compact)}
             />
             <Kpi
               label="API-rate estimate"
@@ -487,6 +534,7 @@ function AssistantUsage({
                   ? `${compact(totals.unpricedTokens)} tokens have no published rate`
                   : "Reference value · not your subscription bill"
               }
+              onOpen={() => openTotal("API-rate estimate", estimate(totals), "what these tokens would cost at published API rates, not your bill", (g) => g.estimatedCost, money)}
             />
           </div>
           {source === "all" && (
@@ -844,14 +892,16 @@ function Kpi({
   value,
   note,
   exact,
+  onOpen,
 }: {
   label: string;
   value: string;
   note: string;
   exact?: string;
+  onOpen: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-gray-800 bg-gray-950 p-4">
+    <button type="button" onClick={onOpen} aria-label={`${label}: ${value}, open details`} className="stat-open rounded-xl border border-gray-800 bg-gray-950 p-4 text-left">
       <div className="text-[10px] uppercase tracking-wide text-gray-500">
         {label}
       </div>
@@ -859,7 +909,7 @@ function Kpi({
         {value}
       </div>
       <div className="mt-1 text-[11px] text-gray-500">{note}</div>
-    </div>
+    </button>
   );
 }
 function Legend({ color, text }: { color: string; text: string }) {

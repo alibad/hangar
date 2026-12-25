@@ -5,11 +5,11 @@ import type { CapabilityId } from "./capabilities";
  * The Labs registry: one declarative entry per capability the console lets you
  * experiment with.
  *
- * The console's tabs were a hardcoded union in command-palette.tsx, a second
+ * The console's tabs were a hardcoded union in the old command palette, a second
  * copy in page.tsx's hash validation, a third in the header menus, and a chain
  * of `tab === "…"` conditionals. Six explorations were about to each add a tab,
  * which meant six sessions editing page.tsx at once. A Lab is now a component
- * file plus one entry below; the tab, the hash route, the command palette and
+ * file plus one entry below; the tab, the hash route, the menu search and
  * the Workstreams menu all read from here.
  *
  * Kept free of runtime imports — only `import type`, which Node strips — so
@@ -20,7 +20,7 @@ import type { CapabilityId } from "./capabilities";
  * How to add one: docs/labs.md.
  */
 
-/** What a Lab's input is, so the palette and docs can describe it uniformly. */
+/** What a Lab's input is, so search and docs can describe it uniformly. */
 export type LabInputKind = "prompt" | "image+prompt" | "audio" | "image" | "structured";
 
 /** What its output renders as. */
@@ -36,7 +36,7 @@ export type LabDefinition = {
   label: string;
   /** One line under the label in menus. */
   hint: string;
-  /** Extra words the command palette matches on. */
+  /** Extra words the menu search matches on. */
   keywords: string;
   /**
    * The capability whose models this Lab lists. Resolved against the router
@@ -203,7 +203,7 @@ export function isConsoleTab(value: unknown, labs: LabDefinition[] = LABS): valu
   return (BUILTIN_TABS as readonly string[]).includes(value) || !!labForTab(value, labs);
 }
 
-/** A command-palette / menu destination, icon chosen by the caller. */
+/** A menu and search destination, icon chosen by the caller. */
 export function labDestinations(labs: LabDefinition[] = LABS) {
   return labs.map((l) => ({
     id: labTab(l.id),

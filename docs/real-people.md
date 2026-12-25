@@ -7,7 +7,7 @@
                       (stores and counts)     real-people-funnel/1  └──► Hangar, Products → Real people (read-only key)
 ```
 
-Each product keeps its own visitors and does its own counting. Hangar stores nothing and receives counts only: no ids, emails or addresses.
+Each product keeps its own visitors and does its own counting. Hangar stores nothing and receives counts only: no ids, emails or addresses. The product's own admin also gets one unnamed row per person, so its numbers can open into the visits behind them.
 
 ## What counts
 
@@ -48,7 +48,7 @@ node kits/real-people/install.mjs ../site/lib/real-people --store blob --js
 1. **Server.** `createPeople({ app, store, features, account, isAdmin, readKey })`. `features` lists what counts as use, in coarse names. `account` turns an ID token into `{ uid, createdAt, staff }` and gives null for an anonymous account. Leave it out if the app has no accounts.
 2. **Routes.** `POST /api/people` calls `people.post(request)`, and `GET /api/admin/funnel` calls `people.report(request)`.
 3. **Tracker.** `startPeople({ siteUrl })` once per page load, `personUsed("feature")` where the product is used, and `personSignedIn(uid, getToken)` when a real account is signed in.
-4. **Admin page.** `<RealPeopleFunnel getToken={…} accent="…" />`.
+4. **Admin page.** `<RealPeopleFunnel getToken={…} accent="…" />`. With the [admin kit](admin-kit.md), pass its parts as `ui={{ open, Section, Rows, Facts, DayBars }}` (kept in a `useMemo`) and every number opens the visits it counts.
 5. **Privacy.** Say in the privacy policy that visits are counted this way. When an account is deleted, call `people.forget(uid)` on the server and `forgetPerson()` in the browser. If signing out clears the browser's storage, keep `PERSON_KEY`.
 
 To change the kit, change it here, run `npm test`, then run `install.mjs` again on each app; it remembers the earlier choices. `--check` says whether an app's copy is current.

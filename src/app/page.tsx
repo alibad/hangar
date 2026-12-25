@@ -18,18 +18,19 @@ import { ServiceLogsButton } from "@/components/service-control";
 import { isAdopted, isOnDemand, isReady, needsAttention } from "@/lib/service-state";
 import { useTheme } from "@/components/theme-provider";
 import { ThemePicker } from "@/components/theme-picker";
-import { CommandPalette, type ConsoleTab } from "@/components/command-palette";
+import type { ConsoleTab } from "@/lib/labs";
 import LabHost from "@/components/labs/lab-host";
 import { LABS, isConsoleTab, labForTab, labTab, type LabTab } from "@/lib/labs";
 import { KEEP_TABS, TabPane } from "@/components/tab-pane";
 import HomeCockpit from "@/components/home-cockpit";
-import EngineRoomTabs from "@/components/engine-room-tabs";
 import dynamic from "next/dynamic";
 const ConnectedWorkspace = dynamic(() => import("@/components/connected-workspace"), { ssr: false });
 const WORLD_TABS = new Set(["world", "projects", "sessions", "machines", "models"]);
 import ForeignProfileNotice from "@/components/foreign-profile-notice";
 import TankVoiceDirector from "@/components/tank-voice-director";
-import WorkstreamSidebar, { useSidebarState } from "@/components/workstream-sidebar";
+import MemoryReading from "@/components/memory-reading";
+import HangarMenu from "@/components/hangar-menu";
+import { DetailProvider } from "../../kits/admin/admin-kit";
 import { speechTab } from "@/lib/workstreams";
 import ConsoleHeader from "@/components/console-header";
 import MachineCapacity from "@/components/machine-capacity";
@@ -324,7 +325,6 @@ type ResourceControlSnapshot = {
 };
 
 export default function Home() {
-  const sidebar = useSidebarState();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -936,6 +936,7 @@ export default function Home() {
   const pane = (id: ConsoleTab) => ({ id, current: id === "speech" && speechTab(tab) ? "speech" : tab, kept: kept.map(t => speechTab(t) ? "speech" : t), label: tabs.find((item) => item.id === id)?.label ?? "Console" });
 
   return (
+    <DetailProvider>
     <div className="console-shell min-h-screen bg-gray-950 text-gray-100">
       <ConsoleHeader
         machineCapacity={<MachineCapacity gpu={gpu} resources={resourceControl} onOpenDetails={() => {
@@ -955,8 +956,8 @@ export default function Home() {
         onAutoRefresh={setAutoRefresh}
         hostName={host?.name ?? gpu?.host?.name}
       />
-      <WorkstreamSidebar active={tab} onSelect={selectTab} speechMode={speechMode} collapsed={sidebar.collapsed} onToggle={sidebar.toggle} />
-      <div className="hangar-content">
+      <HangarMenu active={tab} onSelect={selectTab} speechMode={speechMode} />
+      <div className="hangar-content adm-main">
 
       {/* World and Sessions fill the window below the header; their lists and panels scroll, the page does not. */}
       <main className={`mx-auto max-w-[1500px] space-y-6 px-4 pb-24 pt-4 sm:px-6 sm:pt-5 md:pb-5 ${fitView ? "is-fit" : ""}`}>
@@ -972,7 +973,6 @@ export default function Home() {
 
         {/* ── STACK TAB (services + GPU) ── */}
         <TabPane {...pane("stack")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
         {!HOSTED_RUNTIME && host && host.matchesProfile === false && (
           <ForeignProfileNotice profile={host.name} profileId={host.id} machine={host.machine ?? "this machine"} />
         )}
@@ -998,7 +998,6 @@ export default function Home() {
         </TabPane>
 
         <TabPane {...pane("services")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
           <ServicesControlCenter
             services={managedServices}
             catalogByService={catalogByService}
@@ -1014,7 +1013,6 @@ export default function Home() {
         </TabPane>
 
         <TabPane {...pane("storage")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
           {HOSTED_RUNTIME ? (
             <LocalMachineRequired
               title="Storage Manager runs on the machine whose disks it manages"
@@ -1097,7 +1095,7 @@ export default function Home() {
                 {/* VRAM, segmented by the service holding it */}
                 <div className="flex justify-between text-[11px] text-gray-500 mb-1.5 tabular-nums">
                   <span>{gpu.memory_model === "unified" ? "Memory (unified)" : "VRAM"}</span>
-                  <span>{(gpu.mem_used / 1024).toFixed(1)} / {(gpu.mem_total / 1024).toFixed(1)} GB · {(gpu.mem_free / 1024).toFixed(1)} GB free</span>
+                  <MemoryReading kind="vram" gpu={gpu} unified={gpu.memory_model === "unified"}>{(gpu.mem_used / 1024).toFixed(1)} / {(gpu.mem_total / 1024).toFixed(1)} GB · {(gpu.mem_free / 1024).toFixed(1)} GB free</MemoryReading>
                 </div>
                 <div className="h-4 bg-gray-800 rounded-full overflow-hidden flex">
                   {Object.entries(gpu.service_vram ?? {}).map(([id, svc]) => (
@@ -1142,9 +1140,9 @@ export default function Home() {
                   <div className="mt-3 pt-3 border-t border-gray-800">
                     <div className="flex justify-between text-[11px] text-gray-500 mb-1.5 tabular-nums">
                       <span>System RAM</span>
-                      <span>
+                      <MemoryReading kind="ram" gpu={gpu}>
                         {gpu.host_ram.used_gb} / {gpu.host_ram.total_gb} GB · {gpu.host_ram.free_gb} GB free
-                      </span>
+                      </MemoryReading>
                     </div>
                     {/* Segmented like VRAM, so the two budgets read the same way. */}
                     <div className="h-2 bg-gray-800 rounded-full overflow-hidden flex">
@@ -2146,7 +2144,6 @@ export default function Home() {
 
         {/* ── REQUESTS TAB ── */}
         <TabPane {...pane("requests")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
           {HOSTED_RUNTIME ? (
             <LocalMachineRequired
               title="Request history is recorded by the local Hangar process"
@@ -2158,7 +2155,6 @@ export default function Home() {
 
         {/* ── USAGE TAB ── */}
         <TabPane {...pane("usage")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
           {HOSTED_RUNTIME ? (
             <LocalMachineRequired
               title="AI usage is read from local Codex, Claude, and router history"
@@ -2172,7 +2168,6 @@ export default function Home() {
 
         {/* ── MODELS / AI ROUTER TAB ── */}
         <TabPane {...pane("model-settings")}>
-          <EngineRoomTabs active={tab} onSelect={selectTab} />
           {HOSTED_RUNTIME ? (
             <LocalMachineRequired
               title="Model routing and downloads change the local installation"
@@ -2202,6 +2197,7 @@ export default function Home() {
       </main>
       </div>
     </div>
+    </DetailProvider>
   );
 }
 

@@ -27,8 +27,8 @@ Three files, none of them `src/app/page.tsx`:
    },
    ```
 
-   That line is what makes the tab, the `#lab-music` route, the command-palette
-   entry (Ctrl K) and the Workstreams menu item. Nothing else lists tabs.
+   That line is what makes the tab, the `#lab-music` route, the search
+   result (Ctrl K) and the Studios menu item. Nothing else lists tabs.
 
 2. **A component**, `src/components/labs/<name>.tsx`, default-exporting a
    component that takes `{ lab }` and renders `<LabShell>`. It owns only its

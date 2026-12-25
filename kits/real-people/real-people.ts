@@ -32,6 +32,8 @@ export interface VisitorRecord {
   /** UTC days (YYYY-MM-DD) the person was here. */
   days?: string[];
   source?: string;
+  /** The page they arrived on, as a path key. */
+  landing?: string;
   engagedAt?: number;
   usedAt?: number;
   /** Features used, by event name. */
@@ -85,6 +87,22 @@ export interface FunnelReport {
   /** First UTC day with a counted person; null until there is one. */
   countedFrom: string | null;
   windows: FunnelWindow[];
+  /** Who the counts are, one row each. Only the app's own admin gets this; Hangar's key gets counts alone. */
+  people?: FunnelPerson[];
+}
+
+/** One counted person, without an id, an email or anything that names them. */
+export interface FunnelPerson {
+  firstSeenAt: number;
+  days: string[];
+  source: string;
+  landing: string | null;
+  /** How far they got: an index into FUNNEL_STEPS. */
+  step: number;
+  engagedAt: number | null;
+  usedAt: number | null;
+  signedUpAt: number | null;
+  used: string[];
 }
 
 const DAY = 86_400_000;
@@ -97,13 +115,35 @@ export function furthestStep(v: VisitorRecord): number {
   return v.engagedAt ? 1 : 0;
 }
 
+const isCounted = (v: VisitorRecord) => !v.staff && !v.existingMember;
+
+/** The people behind the counts, newest first. Counted by the same rules as every window. */
+export function funnelPeople(visitors: VisitorRecord[]): FunnelPerson[] {
+  return visitors
+    .filter(isCounted)
+    .map((v) => ({
+      firstSeenAt: v.firstSeenAt,
+      days: [...new Set(v.days ?? [])].sort(),
+      source: v.source || "other",
+      landing: v.landing ?? null,
+      step: furthestStep(v),
+      engagedAt: v.engagedAt ?? null,
+      usedAt: v.usedAt ?? null,
+      signedUpAt: v.signedUpAt ?? null,
+      used: Object.entries(v.used ?? {}).filter(([, did]) => did).map(([name]) => name).sort(),
+    }))
+    .sort((a, b) => b.firstSeenAt - a.firstSeenAt);
+}
+
+/** Midnight UTC on the first day of a window: whole days, today included, so the chart and the totals agree. */
+export const windowStart = (days: number, now: number) => Date.parse(`${utcDay(now)}T00:00:00Z`) - (days - 1) * DAY;
+
 function buildWindow(all: VisitorRecord[], days: FunnelRange, now: number): FunnelWindow {
-  // Whole UTC days, today included, so the chart and the totals agree.
-  const start = Date.parse(`${utcDay(now)}T00:00:00Z`) - (days - 1) * DAY;
+  const start = windowStart(days, now);
   const inWindow = all.filter((v) => v.firstSeenAt >= start && v.firstSeenAt <= now);
   const staff = inWindow.filter((v) => v.staff).length;
   const existingMembers = inWindow.filter((v) => !v.staff && v.existingMember).length;
-  const people = inWindow.filter((v) => !v.staff && !v.existingMember);
+  const people = inWindow.filter(isCounted);
 
   const daily = new Map<string, FunnelDay>();
   for (let t = start; t <= now; t += DAY) daily.set(utcDay(t), { date: utcDay(t), visited: 0, engaged: 0 });
