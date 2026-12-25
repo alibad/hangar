@@ -1,11 +1,10 @@
 // This command consumes authorizations. It cannot create, change or renew one.
 import assert from "node:assert/strict";
 import { seriesCoverage } from "./instagram-series-audit.mjs";
-import { existsSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { homedir } from "node:os";
+import { join } from "node:path";
 import { readClip } from "../src/lib/instagram/media.ts";
-import { dateInDubai } from "../src/lib/instagram/store.ts";
+import { dateInDubai, deadline, isDue } from "../src/lib/instagram/store.ts";
+import { studioRoot } from "./instagram-root.mjs";
 
 const endpoint = "http://127.0.0.1:8003/api/products/instagram";
 async function call(body) {
@@ -37,14 +36,7 @@ const [cmd = "status", id, claim, value, proof] = process.argv.slice(2);
 const hostMap = new Map(data.review.map((x) => [x.host, x]));
 const items = data.stories.filter((p) => hostMap.has(p.host));
 const now = Date.now();
-function due(r) {
-  const wait = Date.parse(r.when) - now;
-  return (
-    r.status === "queued" &&
-    (wait <= 0 ||
-      (r.delivery === "browser" && r.mode === "timed" && wait >= 1200000 && wait <= 28 * 86400000))
-  );
-}
+const due = (r) => isDue(r, now);
 if (cmd === "status") {
   const tasks = items
     .filter((p) => p.state === "Revise" || (p.release && !["ready", "published"].includes(p.release.status)))
@@ -98,13 +90,7 @@ if (cmd === "status") {
   if (cmd === "claim" || cmd === "dispatch") {
     assert(due(r) && r.delivery === (cmd === "claim" ? "browser" : "api"), "No due approval for that route.");
     assert(!b.paused && !target.hold && b.handle === r.handle && r.profileRevision === b.revision);
-    const dbPath = process.env.HANGAR_DB_PATH || process.env.BETENSHI_DB_PATH;
-    const root = join(
-      dbPath
-        ? dirname(dbPath)
-        : join(homedir(), existsSync(join(homedir(), "betenshi", "betenshi.db")) ? "betenshi" : "hangar"),
-      "instagram",
-    );
+    const root = studioRoot();
     await readClip(root, r.hash);
     const result = await send({ action: "review-" + cmd });
     console.log(
@@ -134,7 +120,7 @@ if (cmd === "status") {
           r.composer === target.composer &&
           r.hash === p.media.hash &&
           p.caption === r.caption &&
-          Date.parse(r.when) + 900000 >= now &&
+          deadline(r) >= now &&
           Date.parse(r.started) + 900000 >= now,
       );
       console.log(JSON.stringify(r));

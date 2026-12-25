@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  CalendarCheck,
   CalendarClock,
   Check,
   ChevronLeft,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { matchesPickerOption, PickerMark, SearchPicker } from "../ui/search-picker";
 import type { Brand, ReviewProduct as Product, Release, Story, Studio } from "@/lib/instagram/store";
+import ApproveWeek from "./instagram-week";
 import "./instagram-review.css";
 
 type Props = {
@@ -133,12 +135,14 @@ function Status({ story }: { story: Story }) {
 function ConfirmPublication({
   reel,
   decision,
+  nextCheck,
   busy,
   close,
   confirm,
 }: {
   reel: Reel;
   decision: Decision;
+  nextCheck: string;
   busy: boolean;
   close: () => void;
   confirm: () => Promise<void>;
@@ -181,7 +185,9 @@ function ConfirmPublication({
           <p>
             {decision.mode === "timed"
               ? dateLabel(decision.when)
-              : "As soon as available · requested " + dateLabel(opened)}
+              : product.delivery === "browser"
+                ? "At the next check · " + dateLabel(nextCheck)
+                : "Within five minutes · requested " + dateLabel(opened)}
           </p>
         </div>
         <section className="igr-confirm-cut">
@@ -194,14 +200,19 @@ function ConfirmPublication({
         <p>
           This authorizes Hangar to publish this exact Reel and caption on Instagram.
           {product.delivery === "browser" &&
-            " Meta runs through Chrome every 15 minutes while the Mac is awake. Delivery can be late."}
+            " Codex opens Meta once a day at 08:00 Dubai, while the Mac is awake."}
         </p>
         <div className="ig-buttons">
           <button type="button" disabled={busy} onClick={close}>
             Go back
           </button>
           <button type="button" className="ig-primary" disabled={busy} onClick={() => void confirm()}>
-            <Send size={15} /> {decision.mode === "timed" ? "Approve scheduled post" : "Approve posting now"}
+            <Send size={15} />{" "}
+            {decision.mode === "timed"
+              ? "Approve scheduled post"
+              : product.delivery === "browser"
+                ? "Approve for the next check"
+                : "Approve posting now"}
           </button>
         </div>
       </div>
@@ -211,12 +222,14 @@ function ConfirmPublication({
 
 function Decisions({
   reel,
+  nextCheck,
   busy,
   submit,
   feedback,
   setFeedback,
 }: {
   reel: Reel;
+  nextCheck: string;
   busy: boolean;
   submit: Props["run"];
   feedback: string;
@@ -251,8 +264,15 @@ function Decisions({
   const approval = { handle: product.handle, hash: story.media?.hash };
 
   function validTime(when: string) {
-    if (Date.parse(when) > Date.now() + 120_000) return true;
-    setTimeError("Choose a Dubai time more than two minutes from now.");
+    const viaChrome = product.delivery === "browser";
+    if (Date.parse(when) > (viaChrome ? Date.parse(nextCheck) + 3_600_000 : Date.now() + 120_000)) return true;
+    setTimeError(
+      viaChrome
+        ? "Codex hands posts to Meta at its next check, " +
+            dateLabel(nextCheck) +
+            ". Choose a time at least an hour after that."
+        : "Choose a Dubai time more than two minutes from now.",
+    );
     return false;
   }
 
@@ -306,7 +326,7 @@ function Decisions({
             <>
               <div className="ig-buttons">
                 <button type="button" className="ig-primary" onClick={() => setDecision({ mode: "now" })}>
-                  <Send size={15} /> Post now…
+                  <Send size={15} /> {product.delivery === "browser" ? "Post at next check…" : "Post now…"}
                 </button>
                 <button type="button" aria-expanded={timed} onClick={() => setTimed(!timed)}>
                   <CalendarClock size={16} /> Schedule…
@@ -340,8 +360,8 @@ function Decisions({
               )}
               {product.delivery === "browser" && (
                 <p>
-                  Chrome checks the queue every 15 minutes while the Mac is awake. Meta can schedule ahead.
-                  Exact timing may vary.
+                  Codex opens Meta once a day. Next check · {dateLabel(nextCheck)}. Scheduled posts then go out
+                  from Meta on time.
                 </p>
               )}
             </>
@@ -418,6 +438,7 @@ function Decisions({
         <ConfirmPublication
           reel={reel}
           decision={decision}
+          nextCheck={nextCheck}
           busy={busy}
           close={() => setDecision(undefined)}
           confirm={async () => {
@@ -464,6 +485,7 @@ export default function InstagramReview({ data, busy, run, openStudio, onHost, i
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [failedVideo, setFailedVideo] = useState("");
+  const [planning, setPlanning] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const reels: Reel[] = [];
   const additional: Reel[] = [];
@@ -574,6 +596,16 @@ export default function InstagramReview({ data, busy, run, openStudio, onHost, i
         (s.state === "Draft" || s.state === "Revise"),
     );
   const video = current?.story.media;
+  const nextCheck = data.nextCheck ?? new Date().toISOString();
+  const week = current && !current.blocker ? data.weeks?.[current.brand.id] : undefined;
+  const upcoming = current
+    ? data.stories.filter(
+        (s) =>
+          s.host === current.brand.id &&
+          !!s.release &&
+          ["queued", "sending", "scheduled"].includes(s.release.status),
+      ).length
+    : 0;
   const media =
     video && "/api/products/instagram?" + new URLSearchParams({ video: currentId, v: video.hash });
   const submit: Props["run"] = async (operation, args) => {
@@ -591,6 +623,8 @@ export default function InstagramReview({ data, busy, run, openStudio, onHost, i
           ? args?.mode === "content"
             ? "Content approved privately."
             : "Posting approval saved. Follow progress under Delivery."
+          : operation === "review-week"
+            ? (args?.items as unknown[]).length + " posts approved. Follow progress under Delivery."
           : operation === "review-feedback"
             ? "Feedback saved."
             : operation === "review-cancel"
@@ -741,6 +775,33 @@ export default function InstagramReview({ data, busy, run, openStudio, onHost, i
                 </button>
               </div>
             </header>
+            {week && week.ready.length > 0 && week.days.length > 0 && (
+              <div className="igr-spread igr-week-bar">
+                <div>
+                  <strong>{upcoming ? upcoming + " approved and waiting" : "Nothing approved to post yet"}</strong>
+                  <p>{week.ready.length} finished Reels ready to choose from</p>
+                </div>
+                <button type="button" className="ig-primary" onClick={() => setPlanning(true)}>
+                  <CalendarCheck size={16} /> Approve a week…
+                </button>
+              </div>
+            )}
+            {planning && week && (
+              <ApproveWeek
+                key={current.brand.id}
+                brand={current.brand}
+                product={current.product}
+                stories={data.stories}
+                week={week}
+                nextCheck={nextCheck}
+                busy={busy}
+                close={() => setPlanning(false)}
+                confirm={async (items) => {
+                  setPlanning(false);
+                  await submit("review-week", { handle: current.product.handle, items });
+                }}
+              />
+            )}
             {seriesMode && current.story.series && (
               <section className="igr-series">
                 <div className="igr-spread">
@@ -902,6 +963,7 @@ export default function InstagramReview({ data, busy, run, openStudio, onHost, i
                     current.blocker,
                   ].join(":")}
                   reel={current}
+                  nextCheck={nextCheck}
                   busy={busy}
                   submit={submit}
                   feedback={notes[currentId] ?? ""}

@@ -1,5 +1,7 @@
 import {
+  approveWeek,
   check,
+  deadline,
   claimRelease,
   reviewEdit,
   releaseReceipt,
@@ -23,6 +25,32 @@ export function reviewProducts(db: Db) {
       return { ...row, delivery: "unverified" };
     }
   });
+}
+
+export async function reviewWeek(
+  db: Db,
+  root: string,
+  b: Brand,
+  body: Record<string, unknown>,
+  probe: () => Promise<LinkReport | undefined>,
+) {
+  const plan = () => {
+    const target = reviewProducts(db)?.find((x) => x.host === b.id);
+    check(
+      target && (db.brands().find((x) => x.id === b.id)?.revision ?? 0) === b.revision,
+      "Profile changed. Refresh and review.",
+      409,
+    );
+    return approveWeek(db.all(), b, target, body);
+  };
+  for (const p of plan())
+    await readClip(root, p.release!.hash).catch(() =>
+      check(false, "The video for “" + p.hook + "” is missing or changed. Nothing was approved.", 409),
+    );
+  const report = await probe();
+  check(report && report.link === b.link && !report.issue, report?.issue || "Check the product link first.");
+  // Plan again inside the transaction, so nothing that changed meanwhile is approved.
+  db.tx(() => plan().forEach((p) => db.save(p, "review-week")));
 }
 
 export async function reviewAction(
@@ -87,7 +115,7 @@ export async function reviewAction(
         db.card(saved.id, saved.revision);
         check(
           (db.brands().find((x) => x.id === b.id)?.revision ?? 0) === r.profileRevision &&
-            Date.now() <= Date.parse(r.when!) + 900000,
+            Date.now() <= deadline(r),
           "Approval expired.",
         );
         submitted = true;

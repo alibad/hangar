@@ -20,6 +20,8 @@ import {
   field,
   slot,
   dateInDubai,
+  nextCheck,
+  weekPlan,
   reset,
   recordReel,
   approve,
@@ -31,7 +33,7 @@ import {
   type Account,
 } from "./store";
 import { inspectDestination, type LinkReport } from "./destinations";
-import { reviewProducts, reviewAction } from "./dispatch";
+import { reviewProducts, reviewAction, reviewWeek } from "./dispatch";
 import { libraryId, metaObservation, worldLogo } from "./portfolio";
 import { brandMark } from "./marks";
 import { week } from "./plan";
@@ -132,6 +134,12 @@ export async function state(db: Db): Promise<Studio> {
     setup: signupQueue(review ?? [], catalogBrands, db.get("signup-ledger")),
     brands: catalogBrands,
     stories: stories.filter((p) => active.has(p.host)),
+    nextCheck: new Date(nextCheck()).toISOString(),
+    weeks: Object.fromEntries(
+      (review ?? [])
+        .filter((row) => !row.hold && (row.delivery === "api" || row.delivery === "browser"))
+        .map((row) => [row.host, weekPlan(stories, row.host, row.delivery)]),
+    ),
     inactive: stories.filter(
       (p) => !active.has(p.host) && ["Scheduled", "Sending", "Check Postiz", "Failed"].includes(p.state),
     ),
@@ -414,6 +422,7 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
     });
     return;
   }
+  if (op === "review-week") return reviewWeek(db, root, b, body, () => checkDestination(db, b));
   const p = selected(db, field(body.id, 64), Number(body.revision), b.id);
   if (op.startsWith("review-")) return reviewAction(db, root, b, p, body, () => checkDestination(db, b));
   if (op === "record-reel") {

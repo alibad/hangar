@@ -91,6 +91,8 @@ export type Studio = {
   destinations: Record<string, import("./destinations").LinkReport>;
   brands: Brand[];
   stories: Story[];
+  weeks?: Record<string, Week>;
+  nextCheck?: string;
   accounts: Account[];
   verified?: string;
   configured: boolean;
@@ -121,6 +123,28 @@ export function dateInDubai(time = Date.now()) {
 }
 export function slot(days: number, time = Date.now()) {
   return new Date(dateInDubai(time + days * 86400000) + "T19:00:00+04:00").toISOString();
+}
+// Codex opens Meta Business Suite once a day at 08:00 Dubai. Keep this in step with that task.
+export function nextCheck(now = Date.now()) {
+  const today = Date.parse(dateInDubai(now) + "T08:00:00+04:00");
+  return now < today ? today : today + 86400000;
+}
+// The first time a dated post can still make it through this route.
+export function earliest(delivery: ReviewProduct["delivery"], now = Date.now()) {
+  return delivery === "browser" ? nextCheck(now) + 3600000 : now + 600000;
+}
+// "Post now" through Chrome waits for the next daily check. Everything else expires 15 minutes late.
+export function deadline(r: Release) {
+  const at = Date.parse(r.when ?? r.at);
+  return r.delivery === "browser" && r.mode === "now" ? nextCheck(at) + 7200000 : at + 900000;
+}
+export function isDue(r: Release, now = Date.now()) {
+  if (r.status !== "queued" || !r.when) return false;
+  const wait = Date.parse(r.when) - now;
+  return (
+    wait <= 0 ||
+    (r.delivery === "browser" && r.mode === "timed" && wait >= 1200000 && wait <= 28 * 86400000)
+  );
 }
 export function editable(p: Story) {
   check(
@@ -353,6 +377,95 @@ export function reviewEdit(
   };
 }
 
+export type Week = { days: string[]; ready: string[] };
+const committed = (p: Story) =>
+  ["Recorded", "Sending", "Published", "Scheduled", "Check Postiz"].includes(p.state) ||
+  (p.state === "Approved" && !!p.release && p.release.mode !== "content");
+const postingDay = (p: Story) => dateInDubai(Date.parse(p.release?.when ?? p.when));
+const volume = (p: Story) => (p.series ? (p.series.volume ?? 1) : 0);
+
+// A proposal only: the next free evenings and the Reels that could fill them. Nothing is approved here.
+export function weekPlan(stories: Story[], host: string, delivery: ReviewProduct["delivery"], now = Date.now()) {
+  const own = stories.filter((p) => p.host === host);
+  const taken = own.filter(committed);
+  const used = new Set(taken.map((p) => p.media?.hash));
+  const busy = new Set(taken.filter((p) => p.release).map(postingDay));
+  const days: string[] = [];
+  for (let i = 0; days.length < 7 && i < 28; i++) {
+    const when = slot(i, now);
+    if (Date.parse(when) >= earliest(delivery, now) && !busy.has(dateInDubai(Date.parse(when)))) days.push(when);
+  }
+  const newest = Math.max(0, ...own.map(volume));
+  // Cuts signed off already, then the two newest stories side by side, then older ones.
+  const rank = (p: Story) => [
+    p.release ? 0 : 1,
+    volume(p) && volume(p) >= newest - 1 ? 0 : 1,
+    volume(p) >= newest - 1 ? 0 : -volume(p),
+    p.series?.episode ?? 0,
+    -volume(p),
+  ];
+  const ready = own
+    .filter(
+      (p) =>
+        (p.state === "Draft" || (p.state === "Approved" && p.release?.status === "ready")) &&
+        p.media &&
+        p.caption.trim() &&
+        !p.approved &&
+        !p.remote &&
+        !p.url &&
+        !used.has(p.media.hash) &&
+        used.add(p.media.hash),
+    )
+    .sort((a, b) => {
+      const x = rank(a),
+        y = rank(b);
+      const i = x.findIndex((n, at) => n !== y[at]);
+      return i < 0 ? a.when.localeCompare(b.when) : x[i] - y[i];
+    })
+    .map((p) => p.id);
+  return { days, ready };
+}
+
+// One decision for up to seven Reels. Each keeps its own exact approval, and one problem stops them all.
+export function approveWeek(
+  stories: Story[],
+  b: Brand,
+  target: ReviewProduct,
+  body: RequestFields,
+  now = Date.now(),
+): Story[] {
+  const items = body.items;
+  check(
+    Array.isArray(items) && items.length > 0 && items.length <= 7 && items.every((x) => x && typeof x === "object"),
+    "Choose one to seven Reels.",
+  );
+  const own = stories.filter((p) => p.host === b.id);
+  const taken = own.filter(committed);
+  const hashes = new Set(taken.map((p) => p.media?.hash));
+  const days = new Set(taken.filter((p) => p.release).map(postingDay));
+  return items.map((item: RequestFields) => {
+    const p = own.find((x) => x.id === item.id);
+    check(p && p.revision === item.revision, "A Reel changed. Refresh before approving the week.", 409);
+    const next = reviewEdit(
+      p,
+      b,
+      target,
+      { action: "review-approve", mode: "timed", handle: body.handle, hash: item.hash, when: item.when },
+      now,
+    );
+    const at = Date.parse(next.release!.when!);
+    check(
+      at >= earliest(target.delivery, now) && at <= now + 28 * 86400000,
+      "Choose times after the next check and within four weeks.",
+    );
+    check(!hashes.has(next.release!.hash), "The same video is already going out.", 409);
+    check(!days.has(dateInDubai(at)), "This app already has a post on that Dubai date.", 409);
+    hashes.add(next.release!.hash);
+    days.add(dateInDubai(at));
+    return next;
+  });
+}
+
 // Only a single transaction may consume a particular approval. Never retry an uncertain submission.
 export function claimRelease(
   p: Story,
@@ -394,7 +507,7 @@ export function claimRelease(
       x.media?.hash === r.hash &&
       ["Recorded", "Sending", "Published", "Scheduled", "Check Postiz"].includes(x.state),
   );
-  if (duplicate || wait < -900000)
+  if (duplicate || now > deadline(r))
     return {
       ...p,
       release: {
