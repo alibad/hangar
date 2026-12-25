@@ -10,7 +10,8 @@ const fs = require("fs"),
   crypto = require("crypto"),
   cp = require("child_process"),
   { guide, code } = require("./package.cjs"),
-  { spec } = require("./launch.cjs");
+  { spec } = require("./launch.cjs"),
+  { folder } = require("./copy.cjs");
 
 const vars = path.resolve(__dirname, "../../../var"),
   // A Vercel project that holds nothing but this store's connection.
@@ -50,16 +51,24 @@ const seconds = (stamp) =>
 // The guided copy an app can serve itself: static builds only. Apps whose tour
 // needs a local server or emulator keep opening on the computer that runs it.
 function appCopy(id) {
-  const dir = spec(id).static;
+  const { copy, omit = [], static: built } = spec(id),
+    dir = copy ? folder(id) : built;
   if (!dir) return null;
+  if (!fs.existsSync(dir)) throw Error(id + ": run copy.cjs " + id + " first");
   const files = new Map();
   for (const name of fs.readdirSync(dir, { recursive: true })) {
     const file = path.join(dir, name);
     if (!fs.statSync(file).isFile()) continue;
-    // Debug symbols, and a worker that would cache an admin-only page.
+    if (omit.some((o) => name === o || name.startsWith(o + "/"))) continue;
+    // Debug symbols, and a worker that has nothing to do here.
     if (/\.symbols$|(^|\/)flutter_service_worker\.js$|(^|\/)\./.test(name))
       continue;
     files.set(name.split(path.sep).join("/"), fs.readFileSync(file));
+  }
+  if (copy) {
+    // Its pages already carry the guide and the address they are served from.
+    files.set("hq-tour.js", Buffer.from(code(id)));
+    return files;
   }
   const page = files.get("index.html")?.toString();
   if (!page) throw Error(id + ": no index.html in " + dir);
@@ -70,7 +79,11 @@ function appCopy(id) {
   const hosted = page
     .replace(/<script>(?:(?!<\/script>)[\s\S])*hq-tour\.js[\s\S]*?<\/script>/, "")
     .replace(/<link rel="manifest"[^>]*>/, "")
-    .replace(/<base href="[^"]*">/, '<base href="{{files}}/live/">')
+    .replace(
+      /<base href="[^"]*">/,
+      // Without workers, no app can keep an admin-only page on the computer.
+      '<base href="{{files}}/live/"><script>delete Navigator.prototype.serviceWorker</script>',
+    )
     .replace("</body>", start + "</body>");
   if (!hosted.includes('<base href="{{files}}') || !hosted.includes(start))
     throw Error(id + ": index.html needs a <base> and a </body>");

@@ -73,6 +73,8 @@ python3 films.py "$RUN"
 
 `publish.cjs` copies an app's films, captions, narration and, for a static build, the guided app copy to a private Vercel Blob store. An app's admin reads them from there through a route that checks for an admin on every request. Each app has one folder, named by its key in apps.json, with a `manifest.json` that lists its tours. A new recording appears in the admin once it is published. The app itself is not changed or deployed.
 
+An app with no admin page of its own can play its live tour on another site. `node copy.cjs <id>` makes a copy of the tour's pages that needs no server, from a built website or a Next.js source folder, as the app's launch file says under `copy` (the options are listed at the top of the script). The copy only looks around: it refuses anything but a read, never contacts the product, and opens outside links in a new tab. Run it before `publish.cjs`, which sends the copy with the films.
+
 ```sh
 cd scripts/native-walkthrough/native
 node publish.cjs --dry-run system
