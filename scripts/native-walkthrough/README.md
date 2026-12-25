@@ -69,4 +69,6 @@ node publish.cjs system
 
 Set it up once on the computer that records. Create a private store and a Vercel project with nothing else in it, and connect the two for development only. Then link `var/walkthrough-store` to that project and run `npm i @vercel/blob` there. The script asks the Vercel login for a short-lived credential each time and saves none.
 
+An app can keep its files in its own Firebase bucket instead. Set `"firebase": "<bucket name>"` in its launch file, and the script writes to `walkthroughs/<id>/` there with a short-lived token from the `gcloud` login. It needs no Vercel login. Before the first publish, deploy storage rules that let only the app's admins read `walkthroughs/` and let nobody write. The script makes no public link and no download token.
+
 A static build plays inside the admin page. The player finds its files through `window.hqTour`, which the published page sets. A web app can play its tour in the app itself: set `"inApp": true` in its launch file, and the script publishes the player as `tour.js`. The app loads that file from its admin route when a tour is open, so only an admin can start one. Use it only when the tour changes nothing in the account that is signed in. Any other app gets its films there, and its live tour keeps opening on the computer that runs it. Publish only recordings made with sample data.

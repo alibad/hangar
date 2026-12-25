@@ -164,6 +164,48 @@ function collect(id) {
   };
 }
 
+// The same get and put as the Vercel store, for an app that keeps its films in its
+// own Firebase bucket. Borrows a short-lived token from the gcloud login. The bucket's
+// rules decide who reads: no public address and no download token is made.
+let token;
+function bucket(name) {
+  token ||= cp.execFileSync("gcloud", ["auth", "print-access-token"], { encoding: "utf8" }).trim();
+  const api = "https://storage.googleapis.com/",
+    objects = "storage/v1/b/" + name + "/o",
+    call = async (url, options = {}) => {
+      const r = await fetch(api + url, {
+        ...options,
+        headers: { ...options.headers, authorization: "Bearer " + token },
+      });
+      if (!r.ok && r.status !== 404)
+        throw Error(name + ": " + r.status + " " + (await r.text()).slice(0, 300));
+      return r;
+    };
+  return {
+    async get(file) {
+      const r = await call(objects + "/" + encodeURIComponent("walkthroughs/" + file) + "?alt=media");
+      return r.ok ? { stream: r.body } : null;
+    },
+    async put(file, body, { contentType }) {
+      const edge = "hangar-" + crypto.randomUUID(),
+        about = { name: "walkthroughs/" + file, contentType, cacheControl: "private, max-age=0" },
+        r = await call("upload/" + objects + "?uploadType=multipart", {
+          method: "POST",
+          headers: { "content-type": "multipart/related; boundary=" + edge },
+          body: Buffer.concat([
+            Buffer.from(
+              `--${edge}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${JSON.stringify(about)}\r\n` +
+                `--${edge}\r\ncontent-type: ${contentType}\r\n\r\n`,
+            ),
+            Buffer.from(body),
+            Buffer.from(`\r\n--${edge}--\r\n`),
+          ]),
+        });
+      if (!r.ok) throw Error(name + ": no such bucket");
+    },
+  };
+}
+
 async function publish(id, blob) {
   const { files, manifest } = collect(id),
     access = "private",
@@ -211,7 +253,8 @@ if (require.main === module) {
     console.error("usage: node publish.cjs [--dry-run] <id> [<id> ...]");
     process.exit(2);
   }
-  if (!process.env.BLOB_STORE_ID || !process.env.VERCEL_OIDC_TOKEN) {
+  const vercel = ids.some((id) => !spec(id).firebase);
+  if (vercel && (!process.env.BLOB_STORE_ID || !process.env.VERCEL_OIDC_TOKEN)) {
     // Borrow a short-lived credential for the store from the Vercel login. Nothing is saved.
     const child = cp.spawnSync(
       "vercel",
@@ -221,8 +264,11 @@ if (require.main === module) {
     process.exit(child.status ?? 1);
   }
   (async () => {
-    const blob = require(path.join(store, "node_modules/@vercel/blob"));
-    for (const id of ids) await publish(id, blob);
+    const blob = vercel && require(path.join(store, "node_modules/@vercel/blob"));
+    for (const id of ids) {
+      const { firebase } = spec(id);
+      await publish(id, firebase ? bucket(firebase) : blob);
+    }
   })().catch((e) => {
     console.error(e.message);
     process.exit(1);
