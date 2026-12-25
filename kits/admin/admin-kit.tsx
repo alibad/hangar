@@ -109,6 +109,8 @@ export function DetailProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<Detail[]>([]);
   const size = useRef(0);
   const after = useRef<(() => void) | null>(null);
+  /** On the way back already: a second Escape or click must not go back twice and leave the page. */
+  const going = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const positions = useRef<number[]>([]);
@@ -122,6 +124,7 @@ export function DetailProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
+      going.current = false;
       cut(Number((e.state as Record<string, unknown> | null)?.[DEPTH]) || 0);
       const then = after.current;
       after.current = null;
@@ -138,11 +141,15 @@ export function DetailProvider({ children }: { children: ReactNode }) {
     setStack((s) => [...s, detail]);
   }, []);
   const back = useCallback((levels: number) => {
-    if (size.current) window.history.go(-Math.min(levels, size.current));
+    if (!size.current || going.current) return;
+    going.current = true;
+    window.history.go(-Math.min(levels, size.current));
   }, []);
   const leave = useCallback((then?: () => void) => {
     if (!size.current) return then?.();
     after.current = then ?? null;
+    if (going.current) return;
+    going.current = true;
     window.history.go(-size.current);
   }, []);
 
