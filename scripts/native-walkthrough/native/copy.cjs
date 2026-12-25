@@ -7,6 +7,8 @@
 //   at     the address the admin serves the copy from. It ends in /live.
 //   site   a folder that holds a built website, or
 //   next   the source folder of a Next.js app
+//   scripts  the start of each address that a built website's scripts ask
+//          for by name, such as /assets/. Pages and styles need no list.
 //   within the app's place in that folder, when it holds several
 //   pages  the addresses to keep. Left out, every page the build prepares.
 //   index  the page the tour starts on, when it is not index.html
@@ -154,6 +156,16 @@ function site(cfg, out) {
     const file = path.join(out, name),
       css = (s) => s.replace(/(url\(\s*["']?)(\/(?!\/)[^"')]*)/g, (_, a, url) => a + moved(url));
     if (name.endsWith(".css")) fs.writeFileSync(file, css(fs.readFileSync(file, "utf8")));
+    // Scripts name files too. Only the addresses the launch file lists are moved.
+    if (name.endsWith(".js") && cfg.scripts)
+      fs.writeFileSync(
+        file,
+        fs
+          .readFileSync(file, "utf8")
+          .replace(/(["'`])(\/[^"'`\s]*)/g, (all, quote, url) =>
+            cfg.scripts.some((start) => url.startsWith(start)) ? quote + moved(url) : all,
+          ),
+      );
     if (!name.endsWith(".html")) continue;
     const html = css(fs.readFileSync(file, "utf8"))
       .replace(/(\s(?:href|src|poster|action)=")([^"]*)/g, (_, a, url) =>
