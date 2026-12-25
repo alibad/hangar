@@ -99,6 +99,8 @@ export type Studio = {
   ungrouped: string[];
   maintenance?: string;
   maintenanceErrors?: number;
+  /** The review email: who gets it, how often, and what the last one did. */
+  mail?: { to: string; every: string; log?: { at: string; status: string; detail?: string } };
   inactive: Story[];
 };
 export class StudioError extends Error {

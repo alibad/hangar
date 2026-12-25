@@ -187,7 +187,7 @@ export default function ProductDistributionView({ data, priorities, productAtten
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
     url.searchParams.set("product", host);
-    for (const key of ["setup", "series", "volume", "episode", "review"]) url.searchParams.delete(key);
+    for (const key of ["setup", "series", "volume", "episode", "review", "picks"]) url.searchParams.delete(key);
     if (next === "instagram") url.searchParams.set("setup", "1");
     url.searchParams.delete("campaign");
     window.history.replaceState(window.history.state, "", url);
@@ -197,7 +197,7 @@ export default function ProductDistributionView({ data, priorities, productAtten
     setHost(product);
     const url = new URL(window.location.href);
     url.searchParams.set("product", product);
-    if (!reviewing) for (const key of ["setup", "series", "volume", "episode", "review"]) url.searchParams.delete(key);
+    if (!reviewing) for (const key of ["setup", "series", "volume", "episode", "review", "picks"]) url.searchParams.delete(key);
     url.searchParams.delete("campaign");
     window.history.replaceState(window.history.state, "", url);
   }

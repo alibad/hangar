@@ -12,18 +12,33 @@ Open [Products → Instagram](http://127.0.0.1:8003/?products=instagram#products
 6. **Post at next check** goes out when Codex next opens Meta, at 08:00 Dubai. It stays valid until two hours after that check. **Post now** replaces it on an account connected straight to Instagram. **Schedule** opens a Dubai date and time. Through Chrome that time must be at least an hour after the next check. Confirm the exact video, caption, Instagram account and time in the second dialog. Withdraw approval before handoff. Once Meta accepts a schedule, cancel it in Meta. Changing local Focus or pausing an app cannot undo remote delivery.
 7. **Results** shows submitted posts and verified links. Record the observed outcome and next decision. Compare tagged visits and product activity only where attribution is established.
 
-## Reviewing from any phone or computer
+## Picks: one page and one email for every app
 
-[hangar.humanquest.net/go#reels](https://hangar.humanquest.net/go#reels) opens **Reels** in any browser that is paired with this Mac. Pair each browser once from **Mobile view → Connect**. Keep the Mac awake with Hangar running. The page and the videos travel over the encrypted relay, and nothing is stored on the hosted site.
+**Picks** offers three finished videos for each app, each a different kind when there is one. Open one to watch it with its caption, pick one or more across all the apps, then confirm them together. It is the first tab in Instagram, and the **Reels** screen on a phone.
 
-- Accounts that can post come first. Open one, watch the Reel and read its caption. Approve stays off until the video has loaded.
-- **Approve** names the account and the next free evening, then asks once more before it saves. It uses the same checks as **Approve a week**, so a taken evening, a repeated video, a changed Reel or a time the daily check would miss is refused.
-- **Not approved** sends the Reel back with a note. Neither choice posts anything by itself. **Undo** works until the handoff to Instagram.
-- An app with no connected account can have its content approved. It returns for a posting decision once the account is ready.
+- **Apps that can post** fill their next free evenings in the order you picked. Confirming uses the same checks as **Approve a week**, one app at a time, so if one app is refused the others still count.
+- **Apps with no connected account** save the picks. Nothing is queued, and each comes back for a posting decision once the account is ready.
+- Videos you leave out, or skip with **Show me three others**, go to the back of the line. Nothing is deleted. **Something’s wrong with this one** sends a video back with a note.
+- **Undo** works until the handoff to Instagram.
 
-A paired browser can only list Reels, load a video, approve, send back or undo. It cannot post immediately, edit a caption, change an account or run a delivery. The five operations are fixed in `src/lib/instagram/reels.ts`.
+[hangar.humanquest.net/go#reels](https://hangar.humanquest.net/go#reels) opens the same page in any browser that is paired with this Mac. Pair each browser once from **Mobile view → Connect**. Keep the Mac awake with Hangar running. The page and the videos travel over the encrypted relay, and nothing is stored on the hosted site. A paired browser can use only the operations listed in `src/lib/instagram/reels.ts`. It cannot post immediately, edit a caption, change an account or run a delivery.
 
-Browsers with notifications on get one reminder a day, from 09:00 Dubai, when an account that can post has finished Reels waiting and nothing lined up for its next evening. The alert names no product. Tapping it opens Reels.
+Browsers with notifications on get one reminder a day, from 09:00 Dubai, when an account that can post has nothing lined up for its next evening. The alert names no product.
+
+### The review email
+
+The email has an entry for every video that needs a pick. Apps that can post get short moving previews, and the others get three stills each. Links open the video on the review page and never approve anything, because mail scanners open links too. The pictures travel inside the email. No video or picture is put on the web.
+
+It comes at 09:00 Dubai, only when an app needs a pick. Apps with no account are shown in full the first time and on Mondays, and as one line on other days. Change it to Mondays only, turn it off, preview it or send one now from the top of **Picks**.
+
+Set it up once. The address and server are saved in the private studio. The password stays in the login Keychain and is read only while sending.
+
+```sh
+security add-generic-password -s my-mail-item -a mailbox -w
+node --experimental-strip-types scripts/setup-review-mail.mjs --to you@example.com --from hangar@example.com --host mail.example.com --user mailbox --keychain my-mail-item
+```
+
+A send that never reached the server is tried again after 30 minutes, up to four times that day. If the server stops answering after the message was handed over, it is not repeated, because it may have arrived.
 
 ## Operating the review queue
 
@@ -45,15 +60,26 @@ Use `node scripts/instagram-queue.mjs` with the arguments below. Values such as 
 
 An account with its own entry in HANGAR_META_INSTAGRAM_ACCOUNTS is posted to directly. `scripts/instagram-post.mjs` sends each approved Reel once, at its time. It reads approvals and never makes, moves or renews one. `node scripts/instagram-post.mjs --list` shows what is due without sending anything.
 
-After the first account has its keys, run scripts/install-instagram-post.sh once. The user LaunchAgent com.hangar.instagram-post then checks every five minutes while the Mac is awake and logged in. The installer refuses to run while no account is connected this way. Meta's publishing guide showed no scheduling option when checked on 25 December 2026, so a Mac asleep for more than 15 minutes past the time misses that post and Review asks for a new one. Deliveries are logged in var/instagram-post.log. To stop it, run launchctl bootout gui/$(id -u)/com.hangar.instagram-post.
+The schedule below runs it every five minutes while the Mac is awake and logged in. With no account connected this way it has nothing to send. Meta's publishing guide showed no scheduling option when checked on 25 December 2026, so a Mac asleep for more than 15 minutes past the time misses that post and Review asks for a new one.
 
 ## Local operation
 
-The private SQLite store and content-addressed MP4s live in the instagram directory under Hangar’s data folder. Never publish that directory. The daily LaunchAgent is separate from the Codex task that consumes approved releases.
+The private SQLite store and content-addressed MP4s live in the instagram directory under Hangar’s data folder. Never publish that directory. The LaunchAgent is separate from the Codex task that hands approved releases to Meta.
 
 The console needs Node 22+, FFmpeg and FFprobe. Draft writing uses ~/LocalAI/bin/local-ai. Narration uses the saved studio_speech.py profile and never falls back to a preset. Product positioning and starter scripts live in instagram-brands.json in the portfolio folder, instagram-pilot.json and instagram-challenges.json. Add a profile for a newly focused app with no brief.
 
-On a Mac with the local console running on port 8003, install once with scripts/install-instagram-daily.sh. The user LaunchAgent com.hangar.instagram runs at 06:15 Mac local time while logged in. It checks recent receipts, maintains the next seven Dubai dates, and renders private drafts. It cannot approve, upload or schedule. Production pauses below 1.5 GB free. Old media is retained. Check the studio footer and var/instagram-daily.log. To pause the job, run launchctl bootout gui/$(id -u)/com.hangar.instagram. To resume, bootstrap the installed plist in ~/Library/LaunchAgents.
+### One schedule
+
+On a Mac with the local console running on port 8003, install it with scripts/install-instagram-schedule.sh. It replaces the older daily job. The user LaunchAgent com.hangar.instagram wakes every five minutes and does what is due for every app, in Dubai time:
+
+| Time | Step |
+| --- | --- |
+| Any time | Posts approved Reels for accounts connected straight to Instagram |
+| 06:15 | Checks links and receipts, and renders the next seven days of private drafts |
+| 09:00 | Sends the review email, if an app needs a pick |
+| 08:00 next day | Codex hands approved Reels to Meta for accounts that post through Chrome |
+
+If the Mac was asleep, a step runs when it wakes. The email waits until the next day after 22:00. No step can approve anything. `node --experimental-strip-types scripts/instagram-schedule.mjs --list` shows what is due without running it. Production pauses below 1.5 GB free. Old media is retained. Results are at the top of **Picks** and in var/instagram-daily.log. To pause the job, run launchctl bootout gui/$(id -u)/com.hangar.instagram. To resume, bootstrap the installed plist in ~/Library/LaunchAgents.
 
 Run these local checks from the repo root.
 

@@ -1,8 +1,9 @@
 import { fleetGuard } from "@/lib/fleet";
-import { action, root, state } from "@/lib/instagram/studio";
+import { action, board, root } from "@/lib/instagram/studio";
 import { check, openStudio, StudioError } from "@/lib/instagram/store";
 import { readClip } from "@/lib/instagram/media";
-import { clipPart, reelBoard, reelBody, reelOperation } from "@/lib/instagram/reels";
+import { preview } from "@/lib/instagram/previews";
+import { clipPart, reelBody, reelOperation } from "@/lib/instagram/reels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ async function handle(request: Request) {
   let db;
   try {
     db = openStudio(root);
-    if (request.method === "GET") return Response.json(reelBoard(await state(db)), { headers });
+    if (request.method === "GET") return Response.json(await board(db), { headers });
     const body = reelBody(await request.json().catch(() => null));
     check(body, "Unknown Reel operation.");
     if (body.action === "clip") {
@@ -24,6 +25,13 @@ async function handle(request: Request) {
       const from = Number(body.part) * clipPart;
       check(from < bytes.length, "Video unavailable.", 404);
       return Response.json({ parts: Math.ceil(bytes.length / clipPart), data: bytes.subarray(from, from + clipPart).toString("base64") }, { headers });
+    }
+    if (body.action === "stills") {
+      const shots = body.shots as { id: string; hash: string }[];
+      const known = new Set(db.all().map((p) => p.id + p.media?.hash));
+      const stills = await Promise.all(shots.filter((s) => known.has(s.id + s.hash)).map(async (s) =>
+        [s.hash, (await preview(root, s.hash, "still").catch(() => null))?.toString("base64") ?? ""]));
+      return Response.json({ stills: Object.fromEntries(stills) }, { headers });
     }
     await action(db, reelOperation(body));
     return Response.json({ ok: true }, { headers });

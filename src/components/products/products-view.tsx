@@ -371,7 +371,7 @@ export default function ProductsView({ active }: { active: boolean }) {
     setFilter(f);
     const url = new URL(window.location.href);
     if (f !== filter) {
-      for (const key of ["view", "campaign", "setup", "episode", "series", "review"]) url.searchParams.delete(key);
+      for (const key of ["view", "campaign", "setup", "episode", "series", "review", "picks"]) url.searchParams.delete(key);
     }
     if (f === "distribution" || f === "plan" || f === "people") url.searchParams.set("products", f);
     else url.searchParams.delete("products");

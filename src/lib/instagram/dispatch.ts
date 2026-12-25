@@ -9,9 +9,9 @@ import {
   type Story,
   type ReviewProduct,
   type Brand,
-} from "./store";
-import { metaFor } from "./meta";
-import { readClip } from "./media";
+} from "./store.ts";
+import { metaFor } from "./meta.ts";
+import { readClip } from "./media.ts";
 import type { LinkReport } from "./destinations";
 
 type Db = ReturnType<typeof openStudio>;
@@ -50,7 +50,48 @@ export async function reviewWeek(
   const report = await probe();
   check(report && report.link === b.link && !report.issue, report?.issue || "Check the product link first.");
   // Plan again inside the transaction, so nothing that changed meanwhile is approved.
-  db.tx(() => plan().forEach((p) => db.save(p, "review-week")));
+  db.tx(() => {
+    plan().forEach((p) => db.save(p, "review-week"));
+    passReels(db, b.id, body.passed);
+  });
+}
+
+const passedKey = (host: string) => "passed:" + host;
+export const passedReels = (db: Db) =>
+  Object.fromEntries((db.get<ReviewProduct[]>("review") ?? []).map((r) => [r.host, db.get<string[]>(passedKey(r.host)) ?? []]));
+/** Reels Ali saw and did not choose. They stay finished and drafted, and come back after the ones not seen yet. */
+export function passReels(db: Db, host: string, ids: unknown) {
+  if (ids === undefined) return;
+  check(Array.isArray(ids) && ids.length <= 3, "Choose up to three Reels.");
+  const own = new Set(db.all().filter((p) => p.host === host).map((p) => p.id));
+  check(ids.every((id) => own.has(id)), "Wrong app.");
+  const key = passedKey(host);
+  db.set(key, [...(db.get<string[]>(key) ?? []).filter((id) => !ids.includes(id)), ...ids].slice(-200));
+}
+
+/** Save up to three Reels for an app that cannot post yet. Nothing is queued: each needs a posting decision later. */
+export async function keepReels(db: Db, root: string, b: Brand, body: Record<string, unknown>) {
+  const items = body.items;
+  check(Array.isArray(items) && items.length > 0 && items.length <= 3, "Choose one to three Reels.");
+  const plan = () => {
+    const target = reviewProducts(db)?.find((x) => x.host === b.id);
+    check(
+      target && (db.brands().find((x) => x.id === b.id)?.revision ?? 0) === b.revision,
+      "Profile changed. Refresh and review.",
+      409,
+    );
+    return items.map((item) =>
+      reviewEdit(db.card(item.id, item.revision), b, target, { action: "review-approve", mode: "content", hash: item.hash }),
+    );
+  };
+  for (const p of plan())
+    await readClip(root, p.release!.hash).catch(() =>
+      check(false, "The video for “" + p.hook + "” is missing or changed. Nothing was saved.", 409),
+    );
+  db.tx(() => {
+    plan().forEach((p) => db.save(p, "review-keep"));
+    passReels(db, b.id, body.passed);
+  });
 }
 
 export async function reviewAction(

@@ -9,6 +9,7 @@ import {
   CirclePlay,
   Film,
   Link2,
+  ListChecks,
   RefreshCw,
   Sparkles,
   Upload,
@@ -24,6 +25,7 @@ import "./instagram.css";
 import { libraryId } from "@/lib/instagram/portfolio";
 import InstagramSetup from "./instagram-setup";
 import InstagramReview from "./instagram-review";
+import InstagramToday from "./instagram-today";
 
 const api = "/api/products/instagram";
 const dubai = (s: string) => new Date(Date.parse(s) + 14400000).toISOString().slice(0, 16);
@@ -37,11 +39,11 @@ const when = (s: string) =>
   });
 const media = (p: Story) => api + "?video=" + p.id + "&v=" + p.media?.hash;
 const tabs = [
+  ["Picks", ListChecks],
   ["Account setup", Plus],
   ["Review", CirclePlay],
   ["Studio", Clapperboard],
   ["Calendar", CalendarDays],
-
   ["Accounts", Link2],
   ["Results", ChartNoAxesCombined],
 ] as const;
@@ -445,6 +447,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
     [tab, setTab] = useState<Tab>(() => {
       if (typeof window === "undefined") return "Studio";
       const query = new URLSearchParams(location.search);
+      if (query.get("picks") === "1") return "Picks";
       if (query.get("setup") === "1") return "Account setup";
       return query.has("series") || query.has("episode") || query.has("review") ? "Review" : "Studio";
     }),
@@ -461,7 +464,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
     setBatch(false);
     setError("");
   }
-  const b = data?.brands.find((x) => x.id === libraryId(host, data?.profiles)) ?? (tab === "Account setup" ? data?.brands[0] : undefined);
+  const b = data?.brands.find((x) => x.id === libraryId(host, data?.profiles)) ?? (tab === "Account setup" || tab === "Picks" ? data?.brands[0] : undefined);
   const allPosts = data?.stories.filter((p) => p.host === b?.id) ?? [];
   const today = dubai(new Date().toISOString()).slice(0, 10);
   const upcoming = allPosts.filter((x) => dubai(x.when).slice(0, 10) >= today);
@@ -506,7 +509,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
               },
         ),
       );
-      if (!result.review?.length && tab === "Review") setTab("Studio");
+      if (!result.review?.length && (tab === "Review" || tab === "Picks")) setTab("Studio");
       setData(result);
       if (op === "new" || op === "write")
         setSelected(
@@ -540,6 +543,8 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
         <button onClick={() => run("read")}>Refresh</button>
       </div>
     );
+  // These cover every app at once, so the chosen app's own heading and notices don't apply.
+  const wide = tab === "Account setup" || tab === "Picks";
   const destination = data.destinations[b.id];
   const held = data.brands.filter((brand) => data.destinations[brand.id]?.issue);
   const approved = upcoming
@@ -565,6 +570,8 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
     }
     if (t === "Account setup") url.searchParams.set("setup", "1");
     else url.searchParams.delete("setup");
+    if (t === "Picks") url.searchParams.set("picks", "1");
+    else url.searchParams.delete("picks");
     history.replaceState(history.state, "", url);
     setTab(t);
     setBatch(false);
@@ -573,7 +580,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
   }
   return (
     <section className="ig" aria-label="Instagram studio">
-      {tab !== "Account setup" && <div className="ig-top">
+      {!wide && <div className="ig-top">
         <div>
           <h3>Instagram · {b.name}</h3>
           <p>{posts.filter(s=>s.media && s.state==="Draft").length} video drafts · {posts.filter(s=>s.state==="Scheduled").length} scheduled · {posts.filter(s=>s.state==="Published").length} published · {posts.filter(s=>s.state==="Recorded").length} recorded manually</p>
@@ -586,7 +593,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
       </div>}
       <fieldset disabled={!!busy}>
         <div className="ig-nav">
-          {tab !== "Review" && tab !== "Account setup" && (
+          {tab !== "Review" && !wide && (
             <SearchPicker
               label="Focus app"
               compact
@@ -609,7 +616,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
           )}
           <div className="ig-buttons">
             {tabs
-              .filter(([t]) => t !== "Review" || data.review?.length)
+              .filter(([t]) => (t !== "Review" && t !== "Picks") || data.review?.length)
               .map(([t, Icon]) => (
                 <button key={t} aria-pressed={tab === t} onClick={() => switchTab(t)}>
                   <Icon size={15} />
@@ -618,7 +625,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
               ))}
           </div>
         </div>
-        {tab !== "Review" && tab !== "Account setup" && held.length > 0 && (
+        {tab !== "Review" && !wide && held.length > 0 && (
           <div className="ig-buttons ig-note">
             <strong>Bio links blocking publication</strong>
             {held.map((x) => (
@@ -628,7 +635,7 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
             ))}
           </div>
         )}
-        {tab !== "Review" && tab !== "Account setup" && tab !== "Calendar" && (
+        {tab !== "Review" && !wide && tab !== "Calendar" && (
           <div className="ig-row">
             <small>
               {destination
@@ -654,7 +661,9 @@ export default function InstagramStudio({ host, onPick }: { host: string; onPick
             Check the provider calendar. Removing Focus does not cancel a scheduled post.
           </p>
         )}
-        {tab === "Account setup" ? (
+        {tab === "Picks" ? (
+          <InstagramToday data={data} run={run} />
+        ) : tab === "Account setup" ? (
           <InstagramSetup data={data} run={run} host={libraryId(host, data?.profiles)} select={h => onPick(h,true)} openStudio={pick} />
         ) : tab === "Review" ? (
           <InstagramReview
