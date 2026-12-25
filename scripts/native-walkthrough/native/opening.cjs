@@ -1,10 +1,13 @@
 // Draw an overview film's opening and closing, in time with their narration.
 //
-//   node opening.cjs <runtime> <id> [output folder]
+//   node opening.cjs [--poster] <runtime> <id> [output folder]
 //
 // openings/<id>.html draws the picture. The words come from "opening" and "closing" in
 // guides/<id>.json, and speech.py has to have voiced them first. films.py then puts the
 // two clips around the overview's chapters.
+//
+// It also saves one frame of the English opening as poster-opening.jpg, the overview's
+// poster. The page picks the moment with still(marks). --poster saves only that frame.
 const { chromium } = require(
     process.env.HQ_PLAYWRIGHT ||
       process.env.HOME + "/Code/GitHub/walkthrough-studio/node_modules/playwright",
@@ -13,7 +16,9 @@ const { chromium } = require(
   cp = require("node:child_process"),
   fs = require("node:fs"),
   path = require("node:path");
-const [run, id, out = path.join(run, "media", id)] = process.argv.slice(2),
+const args = process.argv.slice(2),
+  posterOnly = args.includes("--poster"),
+  [run, id, out = path.join(run, "media", id)] = args.filter((a) => a !== "--poster"),
   data = JSON.parse(fs.readFileSync(path.join(__dirname, "guides", id + ".json"))),
   FPS = 20;
 
@@ -53,9 +58,20 @@ function marks(voice, text) {
       for (const [n, lang] of ["en", "ar"].entries()) {
         const say = data[part].say.split("|")[n],
           voice = path.join(run, "media", id, lang + "-" + crypto.createHash("sha256").update(say).digest("hex").slice(0, 12) + ".mp3"),
-          at = marks(voice, say),
-          // Let the question, and the address at the end, stay up for a moment.
-          length = at.at(-1) + (part === "opening" ? 0.9 : 1.8),
+          at = marks(voice, say);
+        if (part === "opening" && lang === "en") {
+          // The same quality as the posters that verify.cjs takes of the app.
+          const still = await page.evaluate((at) => {
+            const t = window.still(at);
+            window.draw("opening", "en", t, at);
+            return { t, jpg: document.querySelector("canvas").toDataURL("image/jpeg", 0.88).slice(23) };
+          }, at);
+          fs.writeFileSync(path.join(out, "poster-opening.jpg"), Buffer.from(still.jpg, "base64"));
+          console.log(id, "poster", still.t.toFixed(1) + "s");
+        }
+        if (posterOnly) continue;
+        // Let the question, and the address at the end, stay up for a moment.
+        const length = at.at(-1) + (part === "opening" ? 0.9 : 1.8),
           file = path.join(out, part + "-" + lang + ".mp4"),
           tmp = file.replace(/mp4$/, "pending.mp4");
         // The same encoding as films.py, which joins the clips without encoding them again.

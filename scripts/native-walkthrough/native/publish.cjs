@@ -128,19 +128,18 @@ function collect(id) {
       };
     }
     const labels = tour.scenes.map((i) => pair(data.scenes[i].label));
-    // The overview shows its last chapter, so it does not look like the first role's tour.
-    const poster = "poster-" + tour.scenes.at(n ? 0 : -1) + ".jpg";
+    // The overview shows its drawn opening, or else its last chapter, so it does not look
+    // like the first role's tour.
+    const poster =
+      "poster-" + (!n && data.opening ? "opening" : tour.scenes.at(n ? 0 : -1)) + ".jpg";
     return {
       tour: n,
       role: tour.role,
       title: tour.title,
-      ...(n || !data.opening
-        ? { chapters: labels }
-        : {
-            // Only the film has the drawn opening and closing.
-            chapters: [pair(data.opening.label), ...labels, pair(data.closing.label)],
-            liveChapters: labels,
-          }),
+      chapters:
+        n || !data.opening
+          ? labels
+          : [pair(data.opening.label), ...labels, pair(data.closing.label)],
       poster: add(poster) ? poster : null,
       films,
     };

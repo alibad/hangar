@@ -67,6 +67,8 @@ node opening.cjs "$RUN" system
 python3 films.py "$RUN"
 ```
 
+`opening.cjs` also saves a frame of the English opening as the overview's poster. The page picks the moment in `still(marks)`. Use `--poster` to save the poster without drawing the clips again.
+
 ## Show the tours in an app's own admin
 
 `publish.cjs` copies an app's films, captions, narration and, for a static build, the guided app copy to a private Vercel Blob store. An app's admin reads them from there through a route that checks for an admin on every request. Each app has one folder, named by its key in apps.json, with a `manifest.json` that lists its tours. A new recording appears in the admin once it is published. The app itself is not changed or deployed.

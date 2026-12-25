@@ -206,6 +206,8 @@ function closing(t, L, rtl, m) {
 }
 
 window.ready = Promise.all([document.fonts.load("600 40px Fraunces"), document.fonts.load("500 20px Instrument")]);
+// The overview's poster: the queue is full and a server has just stopped, before the messages cover it.
+window.still = ([, , , down, ask]) => mix(down, ask, 0.4);
 window.draw = (part, lang, t, marks) => {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
