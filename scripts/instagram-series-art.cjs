@@ -233,12 +233,36 @@ function art(ctx, Path2D, i, e, k, t, c, word) {
   star(199, -161 + y, 17, a);
   star(232, 105 - y, 23, G);
   function label(str, x, y, max = 250, size = 62, fill = I) {
+    // The label font has no arrow and prints an empty box for one, so the arrow is drawn.
+    const parts = str.split("→").map((part) => part.trim()),
+      gaps = parts.length - 1;
+    let widths, wide;
     do {
       ctx.font = "bold " + size-- + 'px "Avenir Next", "Geeza Pro"';
-    } while (ctx.measureText(str).width > max && size > 14);
+      widths = parts.map((part) => ctx.measureText(part).width);
+      wide = widths.reduce((sum, width) => sum + width, gaps * size * 1.36);
+    } while (wide > max && size > 14);
     ctx.fillStyle = fill;
-    ctx.textAlign = "center";
-    ctx.fillText(str, x, y);
+    if (!gaps) {
+      ctx.textAlign = "center";
+      ctx.fillText(str, x, y);
+      return;
+    }
+    ctx.textAlign = "left";
+    let at = x - wide / 2;
+    parts.forEach((part, j) => {
+      ctx.fillText(part, at, y);
+      at += widths[j];
+      if (j === gaps) return;
+      const from = at + size * 0.28,
+        to = at + size * 1.08,
+        mid = y - size * 0.3,
+        head = size * 0.25;
+      line(from, mid, to, mid, fill, size * 0.12);
+      line(to - head, mid - head, to, mid, fill, size * 0.12);
+      line(to - head, mid + head, to, mid, fill, size * 0.12);
+      at += size * 1.36;
+    });
   }
   function paper(x, y, angle) {
     group(x, y, angle, () => {
