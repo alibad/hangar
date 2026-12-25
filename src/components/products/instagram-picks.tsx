@@ -74,6 +74,21 @@ function useStills(request: MobileRequest, reels: ReelCard[]) {
   }, [request, wanted]);
 }
 
+/** Each app's logo, drawn the same way as in the email. The page's own picture shows until they arrive. */
+const logos = new Map<string, string>();
+function useLogos(request: MobileRequest, ready: boolean) {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!ready || logos.size) return;
+    const controller = new AbortController();
+    send<{ logos: Record<string, string> }>(request, { action: "logos" }, controller.signal).then(reply => {
+      for (const [host, data] of Object.entries(reply.logos)) logos.set(host, "data:image/webp;base64," + data);
+      if (!controller.signal.aborted) redraw(n => n + 1);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [request, ready]);
+}
+
 function Dialog({ label, className, busy, close, children }: { label: string; className: string; busy?: boolean; close: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -202,6 +217,7 @@ export default function Picks({ request, emblem, focus, onSaved }: {
     { key: "save", list: accounts.filter(a => a.blocker && due(a)) },
     { key: "set", list: accounts.filter(a => !due(a)) },
   ];
+  useLogos(request, !!data);
   useStills(request, groups.flatMap(g => g.list.flatMap(a => a.next)));
 
   useEffect(() => {
@@ -258,7 +274,8 @@ export default function Picks({ request, emblem, focus, onSaved }: {
   if (!data) return error ? <p className="ip-empty" role="alert">{error} <button onClick={() => void refresh(true)}>Retry</button></p>
     : <div className="ip" role="status"><p className="ip-small">Getting your videos…</p><div className="ip-ghost" /><div className="ip-ghost" /></div>;
   const matches = (a: ReelAccount) => `${a.name} ${a.host} ${a.handle ?? ""}`.toLowerCase().includes(query.trim().toLowerCase());
-  const app = (a: ReelAccount) => <App key={a.host} account={a} emblem={emblem(a.host, a.name)} picks={pickedFor(a)} busy={busy}
+  const app = (a: ReelAccount) => <App key={a.host} account={a}
+    emblem={logos.has(a.host) ? <img className="ip-logo" src={logos.get(a.host)} width={44} height={44} alt="" /> : emblem(a.host, a.name)} picks={pickedFor(a)} busy={busy}
     open={id => watch({ host: a.host, id })} toggle={id => toggle(a, id)}
     pass={() => void act({ action: "pass", ...base(a), ids: a.next.map(r => r.id) }, "")}
     undo={d => void act({ action: "undo", op: d.undo, ...base(a), id: d.id, revision: d.revision }, "Undone. It’s back among the choices.")} />;

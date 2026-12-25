@@ -149,7 +149,7 @@ export async function ingest(root: string, bytes: Uint8Array, kind: string, titl
     await rm(tmp, { recursive: true, force: true });
   }
 }
-export async function produce(root: string, b: Brand, p: Story, voice: boolean, mesh = p.format === "3D concept") {
+export async function produce(root: string, b: Brand, p: Story, voice: boolean, mesh = p.format === "3D concept", logo?: Uint8Array) {
   const fragments =
     p.caption
       .match(/[^.!?]+[.!?]+|[^.!?]+$/g)
@@ -159,7 +159,7 @@ export async function produce(root: string, b: Brand, p: Story, voice: boolean, 
   const cta = fragments.length > 1 ? fragments.pop()! : "Try it with " + b.name + ".";
   const tip = fragments.join(" ") || b.bio;
   if (!tip || tip.length > 230 || cta.length > 185 || p.hook.length > 110) throw Error("Shorten the script.");
-  return job({ mode: "render", name: b.name, hook: p.hook, tip, cta, voice, mesh }, async (path) =>
+  return job({ mode: "render", name: b.name, hook: p.hook, tip, cta, voice, mesh, logo: logo && Buffer.from(logo).toString("base64") }, async (path) =>
     ingest(
       root,
       await readFile(path),

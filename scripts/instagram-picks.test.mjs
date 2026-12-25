@@ -50,11 +50,12 @@ test("a paired browser can pick, save, pass and ask for pictures, only in the ex
   const item = { id: "one", revision: 1, hash: hash("one") }, post = { ...item, when: "2026-12-26T15:00:00.000Z" };
   const pick = { action: "pick", host: "a.test", profileRevision: 0, handle: "app", posts: [post], passed: ["two"] };
   const keep = { action: "keep", host: "a.test", profileRevision: 0, reels: [item], passed: [] };
-  const good = [pick, keep, { action: "pass", host: "a.test", profileRevision: 0, ids: ["one", "two"] }, { action: "stills", shots: [{ id: "one", hash: hash("one") }] }];
+  const good = [pick, keep, { action: "pass", host: "a.test", profileRevision: 0, ids: ["one", "two"] }, { action: "stills", shots: [{ id: "one", hash: hash("one") }] }, { action: "logos" }];
   for (const body of good) assert.deepEqual(reelBody(body), body);
   for (const bad of [{ ...pick, posts: [] }, { ...pick, posts: [post, post] }, { ...pick, posts: [item] }, { ...pick, posts: [{ ...post, mode: "now" }] }, { ...pick, posts: [null] },
     { ...pick, posts: ["1", "2", "3", "4"].map((id) => ({ ...post, id })) }, { ...pick, handle: null }, { ...pick, passed: ["../x"] }, { ...pick, mode: "now" },
     { ...keep, reels: [post] }, { ...keep, handle: "app" }, { action: "pass", host: "a.test", profileRevision: 0, ids: [] },
+    { action: "logos", host: "a.test" },
     { action: "stills", shots: Array.from({ length: 19 }, (_, i) => ({ id: "x" + i, hash: hash("x") })) }])
     assert.equal(reelBody(bad), null);
   assert.equal(reelOperation(reelBody(pick)).action, "review-week");
@@ -244,6 +245,14 @@ test("every logo becomes a rounded tile: icons keep their colour to the edge, lo
     near(loose(72, 8), [255, 255, 255, 255]);
     near(loose(30, 72), [192, 32, 32, 255]);
   }
+});
+
+test("a new video shows the app's logo before its name, and only the name without one", async () => {
+  const { poster } = await import("./instagram-render.mjs");
+  const plain = poster("Common Mystery Studio", "What is it?", 0, 0), marked = poster("Common Mystery Studio", "What is it?", 0, 0, false, "bG9nbw==");
+  assert.ok(!plain.includes("<image") && plain.includes('<text x="106" y="225"'));
+  const [, x, width] = marked.match(/<image x="(\d+)" y="\d+" width="(\d+)"[^>]*href="data:image\/png;base64,bG9nbw=="/).map(Number);
+  assert.ok(marked.includes(`<text x="${x + width + 16}" y="225"`), "the name starts after the logo");
 });
 
 test("two apps whose logo addresses start alike keep their own logo", () => {

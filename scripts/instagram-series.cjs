@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   { spawn } = require("node:child_process"),
   { once } = require("node:events"),
   assert = require("node:assert/strict");
-const { createCanvas, Path2D } = require(process.env.HANGAR_CANVAS_PATH || "@napi-rs/canvas");
+const { createCanvas, loadImage, Path2D } = require(process.env.HANGAR_CANVAS_PATH || "@napi-rs/canvas");
 const { art, colors } = require("./instagram-series-art.cjs"),
   score = require("./instagram-series-music.cjs");
 const base = path.resolve(process.argv[2]),
@@ -18,6 +18,16 @@ const W = 720,
   H = 1280,
   canvas = createCanvas(W, H),
   g = canvas.getContext("2d");
+const logos = [];
+// The app's saved logo goes beside its name. An app without one shows its name alone.
+async function readLogo(i) {
+  const folder = process.env.HANGAR_PORTFOLIO_DIR || path.join(require("node:os").homedir(), "betenshi", "portfolio");
+  const list = path.join(folder, "instagram-marks.json"),
+    marks = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list)) : {};
+  if (!Object.hasOwn(marks, roster[i].id)) return;
+  const { logoTile } = await import("../src/lib/instagram/logo.ts");
+  logos[i] = await loadImage(await logoTile(fs.readFileSync(path.join(folder, "marks", marks[roster[i].id] + ".png")), 80));
+}
 const text = (
   ctx,
   str,
@@ -92,7 +102,9 @@ function still(i, e, k, item, ser) {
   const center = 345;
   // The lower fifth and right action rail stay clear of essential copy.
   const top = 147;
-  text(q, roster[i].name, 62, top, 32, fg, sans, 395, "left");
+  const logo = logos[i];
+  if (logo) q.drawImage(logo, 62, top - 31, 40, 40);
+  text(q, roster[i].name, logo ? 112 : 62, top, 32, fg, sans, logo ? 345 : 395, "left");
   text(q, "0" + (e + 1) + " / 05", 621, top, 24, fg, mono, 160, "right");
   for (let j = 0; j < 5; j++)
     rounded(
@@ -246,6 +258,7 @@ async function film(i, e, mode) {
 }
 async function main() {
   const pairs = process.argv[3].split(",").map((x) => x.split(".").map(Number));
+  for (const i of new Set(pairs.map(([i]) => i - 1))) await readLogo(i);
   for (const [i, e] of pairs) await film(i - 1, e - 1, process.argv[4]);
 }
 main().catch((err) => {

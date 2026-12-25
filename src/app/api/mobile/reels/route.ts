@@ -1,5 +1,5 @@
 import { fleetGuard } from "@/lib/fleet";
-import { action, board, root } from "@/lib/instagram/studio";
+import { action, board, reviewLogos, root } from "@/lib/instagram/studio";
 import { check, openStudio, StudioError } from "@/lib/instagram/store";
 import { readClip } from "@/lib/instagram/media";
 import { preview } from "@/lib/instagram/previews";
@@ -26,6 +26,7 @@ async function handle(request: Request) {
       check(from < bytes.length, "Video unavailable.", 404);
       return Response.json({ parts: Math.ceil(bytes.length / clipPart), data: bytes.subarray(from, from + clipPart).toString("base64") }, { headers });
     }
+    if (body.action === "logos") return Response.json({ logos: await reviewLogos(db) }, { headers });
     if (body.action === "stills") {
       const shots = body.shots as { id: string; hash: string }[];
       const known = new Set(db.all().map((p) => p.id + p.media?.hash));

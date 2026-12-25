@@ -41,8 +41,11 @@ node --experimental-strip-types scripts/setup-review-mail.mjs --to you@example.c
 A send that never reached the server is tried again after 30 minutes, up to four times that day. If the server stops answering after the message was handed over, it is not repeated, because it may have arrived.
 
 Each app's logo comes from the private portfolio folder: `marks/<name>.png` (512 px), named in
-`instagram-marks.json`. The email turns every one into the same rounded tile. An app without a saved logo shows its own
-site's icon, then its initials. Adding a file needs no rebuild.
+`instagram-marks.json`. The email and Picks, on a computer or a phone, turn every one into the same rounded tile. An app
+without a saved logo shows its own site's icon, then its initials. Adding a file needs no rebuild.
+
+New videos carry the same tile before the app's name, in both `instagram-render.mjs` and `instagram-series.cjs`. An app
+without a logo shows its name alone.
 
 ## Operating the review queue
 
