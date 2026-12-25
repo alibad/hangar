@@ -8,6 +8,7 @@ import {
   type openStudio,
   type Story,
   type ReviewProduct,
+  type Aside,
   type Brand,
 } from "./store.ts";
 import { metaFor } from "./meta.ts";
@@ -15,8 +16,12 @@ import { readClip } from "./media.ts";
 import type { LinkReport } from "./destinations";
 
 type Db = ReturnType<typeof openStudio>;
+const passedKey = (host: string) => "passed:" + host;
+/** Apps off the posting list. Only this note is added: their rows, Reels and picks stay as they were. */
+export const asideApps = (db: Db) => db.get<Aside>("aside") ?? {};
 export function reviewProducts(db: Db) {
-  return db.get<ReviewProduct[]>("review")?.map((row): ReviewProduct => {
+  const aside = asideApps(db);
+  return db.get<ReviewProduct[]>("review")?.filter((row) => !Object.hasOwn(aside, row.host)).map((row): ReviewProduct => {
     if (!row.handle || row.delivery === "unverified") return row;
     try {
       if (metaFor(row.handle)) return { ...row, delivery: "api" };
@@ -24,6 +29,52 @@ export function reviewProducts(db: Db) {
     } catch {
       return { ...row, delivery: "unverified" };
     }
+  });
+}
+
+const linedUp = (p: Story) => !!p.release && p.release.mode !== "content" && ["queued", "sending", "scheduled", "check"].includes(p.release.status);
+/** Take an app off the posting list, or bring it back. */
+export function setAside(db: Db, host: string, as: unknown) {
+  check(as === "tool" || as === "off" || as === "on", "Choose what to do with this app.");
+  db.tx(() => {
+    const { [host]: saved, ...rest } = asideApps(db);
+    check(saved?.as !== "merged", "This app is part of another one now.", 409);
+    check(as === "on" || !db.all().some((p) => p.host === host && linedUp(p)), "This app has a post lined up. Cancel it first.", 409);
+    db.set("aside", as === "on" ? rest : { ...rest, [host]: { as, at: new Date().toISOString() } });
+  });
+}
+/** Make one app part of another. Its Reels move over with their picks, and splitApp puts each one back. */
+export function mergeApp(db: Db, from: string, into: string) {
+  return db.tx(() => {
+    const aside = asideApps(db), roster = db.get<ReviewProduct[]>("review") ?? [];
+    check(from !== into && [from, into].every((host) => roster.some((r) => r.host === host)), "Choose two apps from the list.");
+    check(!Object.hasOwn(aside, from) && !Object.hasOwn(aside, into), "One of these apps is off the list.", 409);
+    const cards = db.all(), mine = cards.filter((p) => p.host === from);
+    check(!mine.some((p) => p.release || p.approved || p.remote || p.url), "An app with picked or posted Reels can’t be merged.", 409);
+    // Two apps may each have a first story. The ones that move over are numbered after the ones already here.
+    const last = Math.max(0, ...cards.filter((p) => p.host === into).map((p) => (p.series ? p.series.volume ?? 1 : 0)));
+    for (const p of mine)
+      db.move({ ...p, host: into, ...(p.series ? { series: { ...p.series, volume: (p.series.volume ?? 1) + last, merged: from } } : {}) }, from, "merged into " + into);
+    db.set(passedKey(into), [...(db.get<string[]>(passedKey(into)) ?? []), ...(db.get<string[]>(passedKey(from)) ?? [])].slice(-200));
+    db.set("aside", { ...aside, [from]: { as: "merged", into, at: new Date().toISOString(), moved: mine.map((p) => p.id) } });
+    return mine.length;
+  });
+}
+export function splitApp(db: Db, from: string) {
+  return db.tx(() => {
+    const { [from]: saved, ...rest } = asideApps(db);
+    check(saved?.as === "merged" && saved.into, "This app isn’t part of another one.");
+    const moved = new Set(saved.moved), cards = db.all();
+    const first = Math.min(...cards.filter((p) => moved.has(p.id) && p.series).map((p) => p.series!.volume ?? 1)) - 1;
+    const back = cards.filter((p) => moved.has(p.id) && p.host === saved.into);
+    check(!back.some((p) => p.release || p.approved || p.remote || p.url), "Some of its Reels are picked or posted. They stay together.", 409);
+    for (const { series, ...p } of back) {
+      const { merged, ...own } = series ?? { title: "", episode: 0, size: 0 };
+      void merged;
+      db.move({ ...p, host: from, ...(series ? { series: { ...own, volume: (series.volume ?? 1) - first } } : {}) } as Story, saved.into, "taken out of " + saved.into);
+    }
+    db.set("aside", rest);
+    return back.length;
   });
 }
 
@@ -56,7 +107,6 @@ export async function reviewWeek(
   });
 }
 
-const passedKey = (host: string) => "passed:" + host;
 export const passedReels = (db: Db) =>
   Object.fromEntries((db.get<ReviewProduct[]>("review") ?? []).map((r) => [r.host, db.get<string[]>(passedKey(r.host)) ?? []]));
 /** Reels Ali saw and did not choose. They stay finished and drafted, and come back after the ones not seen yet. */

@@ -99,6 +99,14 @@ test("a group keeps both sites and their distinct reports under one product", ()
   assert.deepEqual(product.repos.sort(), [...group.repos].sort());
 });
 
+test("two sites served by one project become one product that answers at both addresses", () => {
+  const both = project("web", "boards", null, ["boards.example", "archive.example"]);
+  const editions = { boards: [{ id: "boards", name: "Boards", domain: "boards.example" }, { id: "archive", name: "Archive", domain: "archive.example" }] };
+  const out = buildProducts({ ...base, config: config({}, { editions, groups: [{ id: "boards", name: "Boards", members: ["boards", "archive"], repos: [] }] }),
+    projects: [both], properties: [{ id: "1", name: "Boards", hosts: ["boards.example"], week: 2, previous: 0 }, { id: "2", name: "Archive", hosts: ["archive.example"], week: 3, previous: 0 }] });
+  assert.deepEqual(out.products.map(p => [p.name, p.domain, p.usage.week]), [["Boards", "boards.example", 5]]);
+});
+
 test("the shared inbox is split by app: label, never shown as a product itself", () => {
   const out = buildProducts({
     ...base,

@@ -45,3 +45,8 @@ test("two volumes require distinct assets and complete playlists for each enroll
   const firstOnly = complete.map((s) => ({ ...s, host: "two" }));
   assert.deepEqual(seriesCoverage([...roster, { host: "two" }], [...both, ...firstOnly]).gaps, ["two"]);
 });
+
+test("a story that came over with a merged app is not asked of every app", () => {
+  const extra = complete.map((s, i) => ({ ...s, series: { ...s.series, title: "From two", volume: 2, merged: "two" }, media: { hash: "m" + i } }));
+  assert.deepEqual(seriesCoverage(roster, [...complete, ...extra]), { complete: 1, episodes: 5, gaps: [] });
+});
