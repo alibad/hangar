@@ -43,6 +43,7 @@ const { open } = useDetails();
 - `Facts` puts a few numbers side by side, `Rows` lists things with an optional bar, `DayBars` draws one bar a day. Each takes `onOpen`.
 - `leave(then)` closes the panel first and then goes somewhere, for example to a row on the page behind it.
 - A menu item with `alert` and a `count` marks what needs someone. A plain `count` is only information.
+- `<BarMenu areas={areas} active={page} />` is for an app that already has its own bar across the top: it adds the search to that bar, and on a phone a Menu button that lists every page.
 - `window.dispatchEvent(new Event(SEARCH_EVENT))` opens the search from an app's own header.
 
 ## Colors

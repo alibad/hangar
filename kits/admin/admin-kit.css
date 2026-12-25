@@ -36,7 +36,7 @@
 .adm-search-button kbd { padding: 2px 6px; border: 1px solid var(--adm-line); border-radius: 6px; font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1.4; }
 .adm-menu-list { flex: 1; min-height: 0; margin: 10px -12px 0; padding: 0 12px 48px; overflow-y: auto; scrollbar-width: thin; }
 .adm-menu-list > h2 { margin: 8px 12px 6px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.adm-menu-group { display: grid; gap: 2px; padding-top: 6px; }
+.adm-menu-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 6px; }
 .adm-menu-group + .adm-menu-group { margin-top: 10px; }
 .adm-menu-group > p { padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--adm-muted); }
 :is(.adm-menu, .adm-sheet) .adm-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 40px; padding: 6px 10px 6px 12px; border-radius: 11px; font-weight: 500; transition: background .12s; }
@@ -75,6 +75,19 @@
   .adm-bottom > * { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 4px 0 !important; font-size: 11.5px !important; font-weight: 550; text-align: center !important; color: var(--adm-muted) !important; white-space: nowrap; }
   .adm-bottom > [aria-current] { color: var(--adm-accent) !important; }
   .adm-bottom > [aria-current] .adm-rail-icon { background: var(--adm-tint); }
+}
+
+/* ── search and menu inside an app's own top bar ── */
+.adm-bar-menu { flex: none; display: flex; align-items: center; gap: 8px; }
+.adm-bar-menu button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid var(--adm-line); border-radius: 9px; background: none; color: var(--adm-muted); font: inherit; font-size: 13px; cursor: pointer; transition: color .12s, border-color .12s; }
+.adm-bar-menu button:hover { color: var(--adm-ink); border-color: var(--adm-accent); }
+.adm-bar-menu button:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+.adm-bar-menu kbd { font: inherit; font-size: 11px; white-space: nowrap; }
+.adm-bar-menu .adm-bar-open { display: none; }
+@media (max-width: 860px) {
+  .adm-bar-menu button { height: 40px; }
+  .adm-bar-menu .adm-bar-open { display: inline-flex; color: var(--adm-ink); }
+  .adm-bar-menu kbd { display: none; }
 }
 
 /* ── layers ── */
