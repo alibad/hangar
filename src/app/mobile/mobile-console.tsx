@@ -1,64 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity as Pulse, ArrowLeft, ArrowRight, ChevronRight, CircleAlert, CircleCheck, Clock3, FolderGit2, Inbox, MessageSquare, Rocket, Star, Users, Megaphone, Moon, Radio, RefreshCw, Search, ShieldCheck, Smartphone, Sun, Triangle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Activity as Pulse, ArrowLeft, ArrowRight, ChevronRight, CircleAlert, CircleCheck, Clapperboard, Clock3, FolderGit2, Inbox, MessageSquare, Rocket, Star, Users, Megaphone, Moon, Radio, RefreshCw, Search, ShieldCheck, Smartphone, Sun, Triangle } from "lucide-react";
 import AgentMark from "@/components/agent-mark";
 import { HandoffReview } from "@/components/claude-handoff";
 import { useTheme } from "@/components/theme-provider";
 import { active, agents, attention, productWork, type Activity, type ActivityBoard, type Agent, type Marketing, type MobileProduct, type Portfolio } from "@/lib/mobile";
 import { agentListPreview, orcaNotice } from "@/lib/mobile-agent-preview";
 import { age } from "@/lib/products-shared";
-import { workspaceResponse } from "@/lib/workspace-response";
 import { ProductEmblem, ProductSurface, Tile, compact } from "@/components/products/product-surface";
+import Reels from "./reels";
+import { useReport, type MobileRequest } from "./use-report";
 import "./mobile.css";
 
-const pages = { Activity: Pulse, Products: Inbox, Marketing: Megaphone, Connect: Smartphone };
+const pages = { Activity: Pulse, Products: Inbox, Reels: Clapperboard, Marketing: Megaphone, Connect: Smartphone };
 type Page = keyof typeof pages;
 const filters = ["all", "codex", "claude", "antigravity"] as const;
 const time = (at?: string) => at ? new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 const amount = (n: number | null) => n == null ? "—" : n.toLocaleString();
 const match = (q: string, ...parts: string[]) => parts.join(" ").toLowerCase().includes(q.trim().toLowerCase());
-
-function useReport<T>(path: "activity" | "portfolio", delay: number, request: MobileRequest) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [last, setLast] = useState(0);
-  const current = useRef<AbortController | null>(null);
-  const refresh = useCallback(async (force = false) => {
-    if (document.hidden || (current.current && !force)) return;
-    current.current?.abort();
-    const controller = new AbortController();
-    current.current = controller;
-    setRefreshing(true);
-    const timer = setTimeout(() => controller.abort(), 35000);
-    try {
-      const result = await workspaceResponse<T>(await request(path, { cache: "no-store", signal: controller.signal }));
-      if (current.current === controller) { setData(result); setLast(Date.now()); setError(""); }
-    } catch {
-      if (current.current === controller) setError("Could not refresh " + path + ".");
-    } finally {
-      clearTimeout(timer);
-      if (current.current === controller) { current.current = null; setRefreshing(false); }
-    }
-  }, [path, request]);
-  useEffect(() => {
-    const resume = () => { if (!document.hidden) void refresh(true); };
-    const offline = () => setError("Offline. Reconnect before approving.");
-    resume();
-    const timer = setInterval(() => void refresh(), delay);
-    document.addEventListener("visibilitychange", resume);
-    window.addEventListener("online", resume);
-    window.addEventListener("offline", offline);
-    return () => {
-      window.removeEventListener("offline", offline);
-      window.removeEventListener("online", resume);
-      document.removeEventListener("visibilitychange", resume);
-      clearInterval(timer); current.current?.abort(); current.current = null;
-    };
-  }, [delay, refresh]);
-  return { data, error, refresh, refreshing, last };
-}
 
 function Mark({ agent }: { agent: Agent }) {
   return <span className={"hm-mark hm-" + agent} aria-hidden="true">
@@ -137,7 +97,7 @@ function Campaigns({ items, products }: { items: Marketing[]; products?: MobileP
   })}</>;
 }
 
-function Emblem({ product }: { product: MobileProduct }) {
+function Emblem({ product }: { product: Pick<MobileProduct, "name" | "image"> }) {
   const src = product.image;
   return <ProductEmblem name={product.name} sources={src?.startsWith("data:image/webp;base64,") ? [src] : []} />;
 }
@@ -213,7 +173,7 @@ function PortfolioTab({ data, rows, marketing, onOpen }: { data: Portfolio; rows
     {marketing ? <>
       <Find value={q} set={search} label="Find a campaign or domain" />
       {items.some(m => m.campaign.length) && <h2><Megaphone size={17}/>Saved campaigns <small>{items.reduce((n, m) => n + m.campaign.length, 0)}</small></h2>}
-      <p className="hm-note">Instagram posts · Read-only</p>
+      <p className="hm-note">Instagram counts. Approve posts in Reels.</p>
       <Campaigns products={data.products} items={items.filter(m => m.campaign.length)} />
       {items.some(m => !m.campaign.length) && <h2>Other Instagram sites</h2>}
       <Campaigns products={data.products} items={items.filter(m => !m.campaign.length)} />
@@ -234,7 +194,7 @@ function Connect({ data, controls, remote }: { data: Portfolio | null; controls?
       <p>Connect Tailscale on this computer and your phone with the same account. Keep this computer awake with Hangar running.</p>
       <p>In Machines on desktop, turn on “Let my other computers see this one”. Return here for the private address.</p>
       {c.url && <><strong className="hm-address">{c.url}</strong><p>{c.phones} mobile devices online. Open this address on your phone and add it to your Home Screen.</p></>}
-      <p>Turn off sharing in Machines to disconnect. Phone access includes recent activity, product reports, campaign counts and reviewed handoffs.</p>
+      <p>Turn off sharing in Machines to disconnect. Phone access includes recent activity, product reports, campaign counts, reviewed handoffs and Reel approvals.</p>
     </div>
     </details>}
     <h2><Radio size={17}/>Activity sources</h2>
@@ -266,7 +226,7 @@ function Loading({ children }: { children: React.ReactNode }) {
   </div>;
 }
 
-export type MobileRequest = (path: "activity" | "portfolio" | "handoff", options: RequestInit) => Promise<Response>;
+export type { MobileRequest };
 export default function MobileConsole({ request, phoneSettings, pairing, homePath = "/mobile", startOnConnect = false }: {
   request: MobileRequest; phoneSettings?: React.ReactNode; pairing?: React.ReactNode; homePath?: string; startOnConnect?: boolean;
 }) {
@@ -289,11 +249,14 @@ export default function MobileConsole({ request, phoneSettings, pairing, homePat
   const work = page === "Activity" || !!picked;
   const refresh = () => { void feed.refresh(true); void portfolio.refresh(true); };
   useEffect(() => {
-    const connect = () => { if (location.hash === "#connect") setPage("Connect"); };
+    const connect = () => {
+      if (location.hash === "#connect") setPage("Connect");
+      if (location.hash === "#reels") { setPage("Reels"); pick(""); setWaiting(false); }
+    };
     const fromNotification = (event: MessageEvent) => {
-      if (event.data !== "hangar-activity" || event.origin !== location.origin) return;
+      if (!["hangar-activity", "hangar-reels"].includes(event.data) || event.origin !== location.origin) return;
       history.replaceState(null, "", homePath);
-      setPage("Activity"); pick(""); setWaiting(false); window.scrollTo(0, 0);
+      setPage(event.data === "hangar-reels" ? "Reels" : "Activity"); pick(""); setWaiting(false); window.scrollTo(0, 0);
       void feed.refresh(true);
     };
     if (phoneSettings) navigator.serviceWorker?.addEventListener("message", fromNotification);
@@ -318,7 +281,7 @@ export default function MobileConsole({ request, phoneSettings, pairing, homePat
     setWaiting(true); pick("job:" + id); window.scrollTo(0, 0); void feed.refresh(true);
   };
   const change = (next: Page) => {
-    if (picked || location.hash === "#connect") history.replaceState(null, "", homePath);
+    if (picked || ["#connect", "#reels"].includes(location.hash)) history.replaceState(null, "", homePath);
     setPage(next); pick(""); setWaiting(false); window.scrollTo(0, 0);
   };
   const error = work ? feed.error : portfolio.error || feed.error;
@@ -333,6 +296,8 @@ export default function MobileConsole({ request, phoneSettings, pairing, homePat
         {page === "Connect" && <small><ShieldCheck size={15}/>Private access</small>}{page === "Products" && portfolio.data?.at && <small>Last 7 days · {age(portfolio.data.at)} ago</small>}</div>
       {page === "Activity" ? feed.data ? <Stream products={portfolio.data?.products} rows={rows} onOpen={open} error={feed.data.antigravityError} /> :
         feed.error ? <p className="hm-empty">No activity available.</p> : <Loading>Reading recent activity…</Loading>
+        : page === "Reels" ? <Reels request={request} emblem={(host, name) =>
+          <Emblem product={portfolio.data?.products.find(p => p.hosts.includes(host) || p.id === host) ?? { name }} />} />
         : page === "Connect" ? <Connect data={portfolio.data} controls={phoneSettings ?? pairing} remote={!!phoneSettings} />
         : !portfolio.data ? portfolio.error ? <p className="hm-empty">No report available.</p> : <Loading>Reading local reports…</Loading> :
           <PortfolioTab key={page} data={portfolio.data} rows={rows} marketing={page === "Marketing"} onOpen={open} />}

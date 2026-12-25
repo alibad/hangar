@@ -51,6 +51,8 @@ test("mobile scope is separate from the fleet API and blocks cross-origin approv
     assert.equal(r.headers.get("x-frame-options"), "DENY");
     assert.equal(r.headers.get("set-cookie"), null);
   }
+  assert.equal(mobilePath("GET", "/api/mobile/reels") && mobilePath("POST", "/api/mobile/reels"), true);
+  assert.equal(mobilePath("POST", "/api/products/instagram") || mobilePath("GET", "/api/products/instagram"), false);
   assert.equal((await fetch(base + "/api/mobile/handoff", post)).status, 200);
   assert.equal(fresh, true);
   assert.equal(seen.length, 7);

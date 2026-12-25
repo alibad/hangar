@@ -13,7 +13,7 @@ export const safariTab = (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
 
 const examples = [
   ["limit", "Claude limit"], ["approval", "Handoff ready"], ["input", "Needs input"],
-  ["completed", "Job completed"], ["failed", "Job failed"],
+  ["completed", "Job completed"], ["failed", "Job failed"], ["reels", "Reels to review"],
 ];
 
 export function Notifications({ call }: { call: Service }) {
@@ -72,7 +72,7 @@ export function Notifications({ call }: { call: Service }) {
         await (await worker.pushManager.getSubscription())?.unsubscribe();
       } else {
         set({ ...await call("test", { kind }), matches: true });
-        say("The push service accepted the test. Check Notification Center and tap the alert to open Activity.");
+        say("The push service accepted the test. Check Notification Center and tap the alert to open Hangar.");
       }
     } catch (error) {
       fail(true);
@@ -87,7 +87,7 @@ export function Notifications({ call }: { call: Service }) {
         : !supported ? <p>Web Push is unavailable here. On iPhone, use iOS 16.4 or later and open Hangar from its Home Screen icon.</p>
         : <>
           <strong className={enabled ? "hm-on" : ""}>{!s ? failed ? "Unavailable" : "Checking…" : enabled ? "On for this device" : "Off for this device"}</strong>
-          <p>Claude limits, handoffs for review, requests for input, and completed or failed jobs. Project names and prompts stay off the Lock Screen.</p>
+          <p>Claude limits, handoffs for review, requests for input, completed or failed jobs, and one daily reminder when Reels need your review. Project names and prompts stay off the Lock Screen.</p>
           {denied && <p className="hm-warn">Allow Hangar in Settings → Notifications, then reopen Connect.</p>}
           {s?.issue && <p className="hm-warn">The last push failed. Try a test.</p>}
           {note && <p role="status" className={failed ? "hm-warn" : ""}>{note}</p>}

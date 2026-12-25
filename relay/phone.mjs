@@ -31,9 +31,22 @@ export function identity() {
   return null;
 }
 
+/** The relay drops a browser that sends more than a short burst, then two messages a second. Videos wait their turn. */
+export function pace(now = Date.now) {
+  let budget = 14, last = now();
+  return {
+    spend() {
+      const at = now();
+      budget = Math.min(14, budget + (at - last) * 0.0016) - 1;
+      last = at;
+    },
+    delay: () => Math.max(0, Math.ceil((1 - budget - (now() - last) * 0.0016) / 0.0016)),
+  };
+}
+
 export function connectPhone(phone, update) {
   let ws, challenge, retry, waiting, timeout, stopped = false, delay = 900;
-  const pending = new Map();
+  const pending = new Map(), rate = pace();
   function rpc(op, body, signal) {
     if (!challenge || ws.readyState !== 1 || stopped || signal?.aborted) return Promise.reject(Error("Reconnect to Hangar."));
     const { request, frame } = packet(phone, challenge, op, body);
@@ -46,6 +59,7 @@ export function connectPhone(phone, update) {
       const limit = setTimeout(() => { cancel(); ws.close(); }, 52000);
       signal?.addEventListener("abort", cancel, { once: true });
       pending.set(request, { cancel, finish(result) { done(); resolve(result); } });
+      rate.spend();
       ws.send(frame);
     });
   }
@@ -137,7 +151,8 @@ export function connectPhone(phone, update) {
       return result.data;
     },
     async request(op, init) {
-      if (!["activity", "portfolio", "handoff"].includes(op)) throw Error("Unavailable on mobile.");
+      if (!["activity", "portfolio", "handoff", "reels", "reel"].includes(op)) throw Error("Unavailable on mobile.");
+      while (op === "reel" && rate.delay() && !init?.signal?.aborted) await new Promise(done => setTimeout(done, rate.delay()));
       const result = await rpc(op, init?.body ? JSON.parse(init.body) : undefined, init?.signal);
       return new Response(JSON.stringify(result.data), { status: result.status, headers: { "Content-Type": "application/json" } });
     },

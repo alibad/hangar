@@ -75,7 +75,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const headers = [
-      { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src wss://*.ts.net:8443; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
+      { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; manifest-src 'self'; worker-src 'self'; connect-src wss://*.ts.net:8443; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
       { key: "X-Content-Type-Options", value: "nosniff" },

@@ -29,7 +29,7 @@ export function broker({ token, dir, origin, phoneOrigin = "" }) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src " + origin.replace(/^http/, "ws") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; manifest-src 'self'; connect-src " + origin.replace(/^http/, "ws") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     if (!["HEAD","GET"].includes(req.method)) return res.writeHead(405).end();
     if (req.url === "/health") return res.writeHead(200, {"Content-Type":"text/plain"}).end("ok");
     const asset = files.get(req.url === "/" ? "/mobile" : req.url);

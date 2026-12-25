@@ -10,7 +10,7 @@ import WebSocket from "ws";
 import { broker } from "../relay/broker.mjs";
 import { createHost, readSettings, save } from "../relay/host.mjs";
 import { funnelLink, readFunnel } from "../relay/funnel.mjs";
-import { identity, remember, setupPhone } from "../relay/phone.mjs";
+import { identity, pace, remember, setupPhone } from "../relay/phone.mjs";
 import { goOrigin, goPage, pairingUrl } from "../relay/go.mjs";
 import webpush from "web-push";
 import { answer, newPhone, packet, randomId, frameOver } from "../relay/wire.mjs";
@@ -387,4 +387,17 @@ test("Funnel never persists pending authorization, takes over an occupied port o
   await waitFor(()=>f.status().issue.includes("changed"));
   assert.equal(f.status().ready,false);
   assert.equal(readFunnel(f.dir).node,"node-A");
+});
+
+test("loading several videos in a row stays inside the relay's message budget", () => {
+  let at = 0, budget = 24, last = 0;
+  const rate = pace(() => at);
+  for (let i = 0; i < 300; i++) {
+    if (i % 4) at += rate.delay(); // Three in four are video parts. Reports are sent at once.
+    at += 20;
+    rate.spend();
+    budget = Math.min(24, budget + (at - last) / 500) - 1;
+    last = at;
+    assert.ok(budget >= 0, "message " + i);
+  }
 });
