@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowUpRight, RefreshCw } from "lucide-react";
 import type { PeopleResponse } from "@/app/api/products/people/route";
-import type { FunnelRange, FunnelReport } from "@/lib/real-people";
+import type { FunnelRange } from "@/lib/real-people";
+import type { PeopleReport } from "@/lib/real-people-sources";
 import "./real-people.css";
 
 const RANGES: FunnelRange[] = [7, 30, 90];
@@ -13,25 +14,27 @@ const share = (part: number, whole: number) => {
   return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
 };
 
-function ProductFunnel({ report, range }: { report: FunnelReport; range: FunnelRange }) {
+function ProductFunnel({ report, range }: { report: PeopleReport; range: FunnelRange }) {
   const w = report.windows.find((x) => x.days === range) ?? report.windows[0];
+  // A product without accounts has no signups to show, which is not the same as none so far.
+  const steps = report.noAccounts ? w.steps.filter((s) => s.key !== "signedUp" && s.key !== "active") : w.steps;
   const top = w.steps[0].people;
   const { staff, existingMembers } = w.leftOut;
   return <article className="rp-card" aria-label={report.app.name}>
     <header>
       <span><b>{report.app.name}</b><small>{report.countedFrom ? `Counted since ${report.countedFrom}` : "Counting is on, nobody yet"}</small></span>
-      <a className="pr-priorities" href={report.app.adminUrl} target="_blank" rel="noreferrer">Open its admin<ArrowUpRight size={14} aria-hidden="true" /></a>
+      <a className="pr-priorities" href={report.app.adminUrl} target="_blank" rel="noreferrer">{report.app.adminUrl === report.app.url ? "Open the site" : "Open its admin"}<ArrowUpRight size={14} aria-hidden="true" /></a>
     </header>
-    <ol>{w.steps.map((s, i) => <li key={s.key} title={s.means}>
+    <ol>{steps.map((s, i) => <li key={s.key} title={s.means}>
       <span>{s.label}</span><strong>{s.people.toLocaleString()}</strong>
       <div aria-hidden="true"><i style={{ width: s.people ? `max(4px, ${(100 * s.people) / top}%)` : 0 }} /></div>
-      <small>{i ? `${share(s.people, w.steps[i - 1].people)} of ${w.steps[i - 1].label.toLowerCase()}` : "real people"}</small>
+      <small>{i ? `${share(s.people, steps[i - 1].people)} of ${steps[i - 1].label.toLowerCase()}` : "real people"}</small>
     </li>)}</ol>
-    <p><b>{share(w.cameBack, top)}</b> came back on a later day ({w.cameBack.toLocaleString()}).</p>
+    <p><b>{share(w.cameBack, top)}</b> came back on a later day ({w.cameBack.toLocaleString()}).{report.noAccounts && " It has no accounts, so the funnel ends at use."}</p>
     {w.sources.length > 0 && <ul className="rp-sources" aria-label="Where they came from">{w.sources.slice(0, 6).map((s) =>
       <li key={s.source}><b>{s.source}</b> {s.visited.toLocaleString()}<small>{share(s.engaged, s.visited)} engaged</small></li>)}</ul>}
     <details><summary>What each step means</summary>
-      <dl>{w.steps.map((s) => <div key={s.key}><dt>{s.label}</dt><dd>{s.means}</dd></div>)}</dl>
+      <dl>{steps.map((s) => <div key={s.key}><dt>{s.label}</dt><dd>{s.means}</dd></div>)}</dl>
       <p>Left out: bots and page loads nobody touched, {staff} staff {staff === 1 ? "browser" : "browsers"}, and {existingMembers} from people who already had an account.</p>
     </details>
   </article>;
