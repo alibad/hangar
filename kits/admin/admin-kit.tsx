@@ -128,7 +128,8 @@ export function DetailProvider({ children }: { children: ReactNode }) {
       cut(Number((e.state as Record<string, unknown> | null)?.[DEPTH]) || 0);
       const then = after.current;
       after.current = null;
-      then?.();
+      // Next task: an app's router answers this same event, and would drop a move to another page started here.
+      if (then) setTimeout(then);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
