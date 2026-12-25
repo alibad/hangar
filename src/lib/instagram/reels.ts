@@ -102,6 +102,7 @@ const actions = {
   "send-back": ["host", "id", "revision", "profileRevision", "text"],
   undo: ["host", "id", "revision", "profileRevision", "op"],
   stills: ["shots"],
+  logos: [],
   pick: ["host", "profileRevision", "handle", "posts", "passed"],
   keep: ["host", "profileRevision", "reels", "passed"],
   pass: ["host", "profileRevision", "ids"],

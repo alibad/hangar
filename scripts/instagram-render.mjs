@@ -25,7 +25,7 @@ function typeset(str, width = 16) {
   }
   return lines;
 }
-export function poster(brand, phrase, scene, index, mesh = false) {
+export function poster(brand, phrase, scene, index, mesh = false, logo = "") {
   const [bg, accent] = colors[index % colors.length];
   const lines = typeset(phrase, phrase.length > 80 ? 24 : phrase.length > 48 ? 20 : 15);
   const size = Math.min(
@@ -34,7 +34,9 @@ export function poster(brand, phrase, scene, index, mesh = false) {
     Math.floor(835 / (Math.max(...lines.map((x) => x.length)) * 0.6)),
   );
   if (size < 26) throw Error("Text too long for vertical frame. Shorten the script.");
-  const titleSize = Math.min(35, Math.floor(810 / (brand.length * 0.68)));
+  // The app’s own logo sits before its name, centred on the capitals.
+  const titleSize = Math.min(35, Math.floor((logo ? 741 : 810) / (brand.length * 0.68))),
+    tile = 54;
   const motif = Array.from({ length: 15 }, (_, i) => {
     const a = i * 1.7 + scene * 30 + index * 9,
       y = i * 19;
@@ -60,7 +62,8 @@ export function poster(brand, phrase, scene, index, mesh = false) {
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect width="1080" height="1920" fill="${bg}"/>
   <g font-family="Arial, sans-serif" font-weight="bold">
-  <text x="106" y="225" font-size="${titleSize}" fill="${accent}">${esc(brand.toUpperCase())}</text>
+  ${logo ? `<image x="104" y="${Math.round(225 - titleSize * 0.36 - tile / 2)}" width="${tile}" height="${tile}" href="data:image/png;base64,${logo}"/>` : ""}
+  <text x="${logo ? 104 + tile + 16 : 106}" y="225" font-size="${titleSize}" fill="${accent}">${esc(brand.toUpperCase())}</text>
   <path d="M107 263 H939" stroke="${accent}" stroke-width="3" opacity=".33"/><path d="M107 263 h${(scene + 1) * 277}" stroke="${accent}" stroke-width="5"/>
   ${
     mesh
@@ -71,7 +74,7 @@ export function poster(brand, phrase, scene, index, mesh = false) {
   ${lines.map((line, i) => `<text text-anchor="middle" x="515" y="${1230 + (i - (lines.length - 1) / 2) * size * 1.13}" fill="${scene === 2 ? accent : "#fffdf7"}" font-size="${size}">${esc(line)}</text>`).join("")}
   </g></svg>`;
 }
-export async function render({ name, hook, tip, cta, voice = false, mesh = false }, dest) {
+export async function render({ name, hook, tip, cta, voice = false, mesh = false, logo }, dest) {
   const tmp = await mkdtemp(join(tmpdir(), "ig-cut-"));
   try {
     const frames = [hook, tip, cta],
@@ -82,7 +85,7 @@ export async function render({ name, hook, tip, cta, voice = false, mesh = false
       filters = [];
     for (const [i, text] of frames.entries()) {
       const file = join(tmp, i + ".png");
-      await sharp(Buffer.from(poster(name, text, i, index, mesh)))
+      await sharp(Buffer.from(poster(name, text, i, index, mesh, logo)))
         .png()
         .toFile(file);
       args.push("-i", file);

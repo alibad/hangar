@@ -32,6 +32,7 @@ html:not(.dark) .ip{--ip-link:var(--accent-600);--ip-good:#087658;--ip-bad:#9b51
 .ip.ip .ip-app{background:var(--ip-panel);border:1px solid var(--ip-line);border-radius:18px;padding:14px;scroll-margin-top:12px;min-width:0}
 .ip.ip .ip-app>header,.hm .ip.ip .ip-app>header{display:flex;align-items:center;gap:11px;height:auto;margin:0 0 12px;padding:0;border:0;background:none}
 .ip.ip .ip-app>header>div{min-width:0}
+.ip.ip .ip-logo{display:block;flex:none;width:44px;height:44px}
 .ip.ip .ip-app h3{font-size:17px;font-weight:660;letter-spacing:-.2px;line-height:1.25}
 .ip.ip .ip-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .ip.ip .ip-three>div{display:grid;gap:5px;align-content:start}

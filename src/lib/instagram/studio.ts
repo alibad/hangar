@@ -173,13 +173,34 @@ const art = artwork(root, async (source) => {
   check(/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(source) && !source.includes(".."), "Unknown logo.");
   return readFile(join(PORTFOLIO_DIR, "marks", source + ".png"));
 });
+const logoOf = (marks: Record<string, string>, b: Pick<Brand, "id" | "image">) =>
+  Object.hasOwn(marks, b.id) ? marks[b.id] : b.image?.startsWith("https://") ? b.image : null;
+/** The logo a new video carries beside the app's name. A video is still made when there is none. */
+const tileFor = async (b: Brand) => {
+  const of = logoOf(readPortfolio().marks, b);
+  return of ? (await art({ kind: "logo", of, cid: "" }).catch(() => null))?.bytes : undefined;
+};
 /** The review board with each app's logo: the name of a saved picture, or its site's icon address. */
 async function review(db: Db) {
   const data = await state(db), { marks } = readPortfolio();
   return { board: reelBoard(data, Date.now(), passedReels(db)), logos: Object.fromEntries(data.brands.flatMap((b) => {
-    const source = Object.hasOwn(marks, b.id) ? marks[b.id] : b.image?.startsWith("https://") ? b.image : null;
+    const source = logoOf(marks, b);
     return source ? [[b.id, source]] : [];
   })) };
+}
+const tiles = new Map<string, { until: number; image: Promise<string> }>();
+/** The same logos as in the review email, small enough to send to a phone in one reply. */
+export async function reviewLogos(db: Db) {
+  const { logos } = await review(db), sharp = (await import("sharp")).default;
+  const drawn = await Promise.all(Object.entries(logos).map(async ([host, of]) => {
+    if ((tiles.get(of)?.until ?? 0) < Date.now()) {
+      const image = art({ kind: "logo", of, cid: "" }).then(async (made) => (await sharp(made!.bytes).resize(96, 96).webp({ quality: 88 }).toBuffer()).toString("base64"));
+      tiles.set(of, { until: Date.now() + 3600000, image });
+      image.catch(() => tiles.delete(of));
+    }
+    return [host, await tiles.get(of)!.image.catch(() => "")];
+  }));
+  return Object.fromEntries(drawn.filter(([, image]) => image)) as Record<string, string>;
 }
 /** Today’s review email as a page, with its pictures inside. */
 export async function mailPreview(db: Db) {
@@ -525,7 +546,7 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
       const media = await (
         op === "upload"
           ? ingest(root, file!, "Imported video", p.hook)
-          : produce(root, b, p, op === "narrate", op === "mesh" || p.format === "3D concept")
+          : produce(root, b, p, op === "narrate", op === "mesh" || p.format === "3D concept", await tileFor(b))
       ).catch(() => {
         throw new StudioError(
           op === "upload"
