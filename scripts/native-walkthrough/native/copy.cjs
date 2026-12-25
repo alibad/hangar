@@ -13,6 +13,7 @@
 //   env    settings for the build
 //   omit   files or folders to leave out
 //   edit   { file: [[text, new text], ...] }, changed in the copy only
+//   trim   true leaves out public files that no copied page names
 //   add    a folder of made-up answers and files to lay on top
 //   signIn a script in samples/ that signs in to the sample workspace. It gets
 //          the app's address and returns the cookies to read the pages with.
@@ -255,6 +256,20 @@ async function next(id, cfg, out) {
   fs.rmSync(all, { recursive: true, force: true });
 }
 
+// A product may hold hundreds of pictures that its tour never shows.
+function trim(out, files) {
+  const names = files.filter((n) => /\.(html|css)$/.test(n)),
+    text = names.map((n) => fs.readFileSync(path.join(out, n), "utf8")).join("\n");
+  for (const name of files)
+    if (!/^_next\/|\.js(on)?$/.test(name) && !names.includes(name) && !text.includes(path.basename(name)))
+      fs.rmSync(path.join(out, name));
+}
+
+const filesIn = (out) =>
+  fs
+    .readdirSync(out, { recursive: true })
+    .filter((n) => fs.statSync(path.join(out, n)).isFile());
+
 async function make(id) {
   const cfg = spec(id).copy,
     out = folder(id);
@@ -263,13 +278,12 @@ async function make(id) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   await (cfg.next ? next(id, cfg, out) : site(cfg, out));
+  if (cfg.trim) trim(out, filesIn(out));
   if (cfg.add) copyFiles(cfg.add, out);
   for (const address of cfg.answers?.read || [])
     await save(cfg.answers.from + address, address, cfg.at, out);
   if (!fs.existsSync(path.join(out, "index.html"))) throw Error(id + ": no start page");
-  const files = fs
-    .readdirSync(out, { recursive: true })
-    .filter((n) => fs.statSync(path.join(out, n)).isFile());
+  const files = filesIn(out);
   const size = files.reduce((n, f) => n + fs.statSync(path.join(out, f)).size, 0);
   console.log(id, files.length + " files,", (size / 1e6).toFixed(1) + " MB", out);
 }

@@ -33,6 +33,7 @@ const types = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".css": "text/css; charset=utf-8",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
