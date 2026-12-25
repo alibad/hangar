@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createServer } from "node:tls";
 import { choices, reelBoard, reelBody, reelOperation } from "../src/lib/instagram/reels.ts";
 import { buildDigest } from "../src/lib/instagram/digest.ts";
+import { logoTile } from "../src/lib/instagram/logo.ts";
 import { mailLog, mailPlan, mailTurn, renderDigest, saveMailSettings, sendReview, setMailFrequency, smtp } from "../src/lib/instagram/mail.ts";
 import { approveWeek, openStudio } from "../src/lib/instagram/store.ts";
 import { keepReels, passedReels, passReels } from "../src/lib/instagram/dispatch.ts";
@@ -132,9 +133,9 @@ test("the email comes only when something needs a pick, and apps without an acco
 });
 
 test("one email a day: a clear early failure is retried, an uncertain one never is", () => withStudio(async (db) => {
-  const stories = five("a.test"), read = async () => board([["a.test"]], stories);
+  const stories = five("a.test"), read = async () => ({ board: board([["a.test"]], stories), logos: {} });
   const art = async () => ({ bytes: Buffer.from("x"), type: "image/jpeg" });
-  const go = (send, at = now, mode = "scheduled") => sendReview(db, read, () => ({}), art, mode, { send, now: at });
+  const go = (send, at = now, mode = "scheduled") => sendReview(db, read, art, mode, { send, now: at });
   await assert.rejects(go(async () => {}), /isn’t set up/);
   saveMailSettings(db, { to: "a@example.com", from: "b@example.com", host: "mail.example.com", user: "u", keychain: "k" });
   assert.throws(() => saveMailSettings(db, { to: "a@example.com\nBcc: x@example.com", from: "b@example.com", host: "mail.example.com", user: "u", keychain: "k" }));
@@ -191,14 +192,14 @@ async function mailServer(root, { refuse } = {}) {
 }
 
 test("the real sender signs in over TLS and delivers one message with its pictures inside", () => withStudio(async (db, root) => {
-  const stories = five("a.test"), read = async () => board([["a.test"]], stories);
+  const stories = five("a.test"), read = async () => ({ board: board([["a.test"]], stories), logos: {} });
   const art = async () => ({ bytes: Buffer.from("picture"), type: "image/jpeg" });
   const day = (n) => now + n * 86400000;
   for (const [n, server, password, status, detail] of [[0, {}, "right", "sent", /^Pick/], [1, {}, "wrong", "failed", /sign in/], [2, { refuse: true }, "right", "failed", /refused the email \(552\)/]]) {
     const box = await mailServer(root, server);
     try {
       saveMailSettings(db, { to: "a@example.com", from: "b@example.com", host: "localhost", port: box.port, user: "u", keychain: "k" });
-      const log = await sendReview(db, read, () => ({}), art, "scheduled", { send: smtp(async () => password, box.ca), now: day(n) });
+      const log = await sendReview(db, read, art, "scheduled", { send: smtp(async () => password, box.ca), now: day(n) });
       assert.equal(log.status, status);
       assert.match(log.detail, detail);
       assert.ok(!JSON.stringify(log).includes(password === "wrong" ? "wrong" : "right\u0000"));
@@ -214,7 +215,7 @@ test("the real sender signs in over TLS and delivers one message with its pictur
   const untrusted = await mailServer(root);
   try {
     saveMailSettings(db, { to: "a@example.com", from: "b@example.com", host: "localhost", port: untrusted.port, user: "u", keychain: "k" });
-    assert.equal((await sendReview(db, read, () => ({}), art, "scheduled", { send: smtp(async () => "right"), now: day(3) })).status, "failed");
+    assert.equal((await sendReview(db, read, art, "scheduled", { send: smtp(async () => "right"), now: day(3) })).status, "failed");
     assert.ok(!untrusted.got.commands.some((c) => /^AUTH/.test(c)), "the password never goes to a server that cannot prove who it is");
   } finally { untrusted.close(); }
 }));
@@ -224,6 +225,31 @@ test("a missing picture never blocks the email", async () => {
   const { digest, files } = await renderDigest(b, async (p) => { if (p.kind === "logo") throw Error("gone"); return { bytes: Buffer.from("x"), type: "image/gif" }; }, { logos: { "a.test": "logo" }, now });
   assert.ok(!digest.pictures.some((p) => p.kind === "logo"));
   assert.equal(files.length, 3);
+});
+
+test("every logo becomes a rounded tile: icons keep their colour to the edge, loose marks are centred on white", async () => {
+  const sharp = (await import("sharp")).default;
+  const svg = (inner) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">${inner}</svg>`)).png().toBuffer();
+  const pixels = async (input) => {
+    const { data, info } = await sharp(await logoTile(await svg(input))).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height, info.channels], [144, 144, 4]);
+    return (x, y) => [...data.subarray((y * 144 + x) * 4, (y * 144 + x) * 4 + 4)];
+  };
+  const near = (got, want) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < 12), `${got} is not ${want}`);
+  const icon = await pixels('<rect width="200" height="200" rx="60" fill="#2040c0"/>');
+  assert.equal(icon(0, 0)[3], 0, "the corner is see-through, so it suits a light or a dark email");
+  near(icon(13, 13), [32, 64, 192, 255]);
+  for (const ground of ["", '<rect width="200" height="200" fill="#fff"/>']) {
+    const loose = await pixels(ground + '<rect x="90" y="90" width="20" height="20" fill="#c02020"/>');
+    near(loose(72, 8), [255, 255, 255, 255]);
+    near(loose(30, 72), [192, 32, 32, 255]);
+  }
+});
+
+test("two apps whose logo addresses start alike keep their own logo", () => {
+  const b = board([["a.test"], ["b.test"]], [...five("a.test"), ...five("b.test")]);
+  const { pictures } = buildDigest(b, { ...links, logos: { "a.test": "https://www.example.com/a.png", "b.test": "https://www.example.com/b.png" }, now });
+  assert.equal(new Set(pictures.filter((p) => p.kind === "logo").map((p) => p.cid)).size, 2);
 });
 
 test("the schedule runs each step once a day in Dubai time, and one failure does not stop the rest", async () => {

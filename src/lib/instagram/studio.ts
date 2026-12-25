@@ -40,7 +40,7 @@ import { week } from "./plan";
 import { postiz } from "./postiz";
 import { produce, ideas, ingest, readClip } from "./media";
 import { artwork, mailLog, mailSettings, renderDigest, sendReview, setMailFrequency } from "./mail";
-import { reelBoard, type ReelBoard } from "./reels";
+import { reelBoard } from "./reels";
 
 export const root = join(DATA_DIR, "instagram");
 type Db = ReturnType<typeof openStudio>;
@@ -166,19 +166,25 @@ export async function state(db: Db): Promise<Studio> {
     mail: mailState(db),
   };
 }
-export const board = async (db: Db) => reelBoard(await state(db), Date.now(), passedReels(db));
-const art = artwork(root, (name) => {
-  check(/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(name) && !name.includes(".."), "Unknown logo.");
-  return readFile(join(PORTFOLIO_DIR, "marks", name + ".png"));
+export const board = async (db: Db) => (await review(db)).board;
+// A saved profile picture first. An app added later shows its own site's icon until one is saved.
+const art = artwork(root, async (source) => {
+  if (source.startsWith("https://")) return (await import("../mobile-portfolio")).siteImage(source, AbortSignal.timeout(6000));
+  check(/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(source) && !source.includes(".."), "Unknown logo.");
+  return readFile(join(PORTFOLIO_DIR, "marks", source + ".png"));
 });
-const logos = (from: ReelBoard) => {
-  const { marks } = readPortfolio();
-  return Object.fromEntries(from.accounts.flatMap((a) => (Object.hasOwn(marks, a.host) ? [[a.host, marks[a.host]]] : [])));
-};
+/** The review board with each app's logo: the name of a saved picture, or its site's icon address. */
+async function review(db: Db) {
+  const data = await state(db), { marks } = readPortfolio();
+  return { board: reelBoard(data, Date.now(), passedReels(db)), logos: Object.fromEntries(data.brands.flatMap((b) => {
+    const source = Object.hasOwn(marks, b.id) ? marks[b.id] : b.image?.startsWith("https://") ? b.image : null;
+    return source ? [[b.id, source]] : [];
+  })) };
+}
 /** Today’s review email as a page, with its pictures inside. */
 export async function mailPreview(db: Db) {
-  const current = await board(db);
-  return (await renderDigest(current, art, { logos: logos(current), inline: true })).digest.html;
+  const { board, logos } = await review(db);
+  return (await renderDigest(board, art, { logos, inline: true })).digest.html;
 }
 function selected(db: Db, id: string, rev: number, host: string) {
   const p = db.card(id, rev);
@@ -322,7 +328,7 @@ export async function action(db: Db, body: Record<string, unknown>, file?: Uint8
   if (op === "mail-every") return setMailFrequency(db, body.every);
   if (op === "mail-send") {
     check(body.mode === "now" || body.mode === "scheduled", "Choose when to send.");
-    const log = await sendReview(db, () => board(db), logos, art, body.mode);
+    const log = await sendReview(db, () => review(db), art, body.mode);
     check(body.mode === "scheduled" || log?.status === "sent", log?.detail ?? "The email wasn’t sent.", 502);
     return;
   }

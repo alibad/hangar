@@ -60,11 +60,9 @@ export function mailTurn(log: MailLog | undefined, now = Date.now()) {
 }
 
 type Artwork = (picture: Picture) => Promise<{ bytes: Buffer; type: string } | null>;
-export const artwork = (root: string, logo: (name: string) => Promise<Buffer>): Artwork => async ({ kind, of }) => {
+export const artwork = (root: string, logo: (source: string) => Promise<Buffer>): Artwork => async ({ kind, of }) => {
   if (kind !== "logo") return { bytes: await preview(root, of, kind), type: kind === "loop" ? "image/gif" : "image/jpeg" };
-  const sharp = (await import("sharp")).default;
-  // On white, so a dark logo stays visible in a dark mail app.
-  return { bytes: await sharp(await logo(of)).resize(96, 96, { fit: "contain", background: "#fff" }).flatten({ background: "#fff" }).png({ palette: true }).toBuffer(), type: "image/png" };
+  return { bytes: await (await import("./logo.ts")).logoTile(await logo(of)), type: "image/png" };
 };
 
 export async function renderDigest(board: ReelBoard, art: Artwork, options: { logos: Record<string, string>; brief?: boolean; now?: number; inline?: boolean }) {
@@ -99,7 +97,7 @@ export const smtp = (password = readPassword, ca?: string): Send => async (setti
 };
 
 /** `scheduled` keeps to once a day. `now` is a button press, and always shows every app. */
-export async function sendReview(db: Db, board: () => Promise<ReelBoard>, logos: (board: ReelBoard) => Record<string, string>, art: Artwork,
+export async function sendReview(db: Db, read: () => Promise<{ board: ReelBoard; logos: Record<string, string> }>, art: Artwork,
   mode: "scheduled" | "now", { send = smtp(), now = Date.now() }: { send?: Send; now?: number } = {}): Promise<MailLog | undefined> {
   const settings = mailSettings(db);
   check(settings, "The review email isn’t set up yet.", 409);
@@ -107,7 +105,7 @@ export async function sendReview(db: Db, board: () => Promise<ReelBoard>, logos:
   if (mode === "scheduled" && !mailTurn(before, now)) return before;
   const day = dateInDubai(now), at = new Date(now).toISOString();
   const tries = before?.day === day && before.status === "failed" ? before.tries + 1 : 1;
-  const ready = await board();
+  const { board: ready, logos } = await read();
   const plan = mode === "now" ? { send: true, brief: false, reason: "" } : mailPlan(ready, settings.every, before, now);
   const { saving, ready: due } = needsPick(ready);
   if (mode === "now") check(saving.length || due.length, "Every app already has a pick. There is nothing to send.", 409);
@@ -119,7 +117,7 @@ export async function sendReview(db: Db, board: () => Promise<ReelBoard>, logos:
     db.set(logKey, log);
     return log;
   }
-  const { digest, files } = await renderDigest(ready, art, { logos: logos(ready), brief: plan.brief, now });
+  const { digest, files } = await renderDigest(ready, art, { logos, brief: plan.brief, now });
   // Claim the send first, so two runs can never both email.
   db.tx(() => {
     const current = mailLog(db);

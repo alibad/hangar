@@ -12,7 +12,7 @@ import type { MobileProduct, Portfolio } from "./mobile";
 
 // Only the Mac resolves artwork. Pin a public address for this request, never follow
 // a site-provided redirect or pass cookies, and cap both encoded and decoded input.
-async function siteImage(raw: string, signal: AbortSignal) {
+export async function siteImage(raw: string, signal: AbortSignal) {
   const url = new URL(raw);
   if (url.protocol !== "https:" || url.username || url.password || url.port || !url.hostname.includes(".")) throw Error();
   const { address } = await lookup(url.hostname, { family: 4 });
