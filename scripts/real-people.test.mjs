@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 // The app's imports leave out ".ts", which Node needs.
-registerHooks({ resolve: (name, context, next) => next(/^\.\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(/^\.[\w./-]*\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) });
 const { buildFunnelReport } = await import("../src/lib/real-people.ts");
 const { isFunnelReport, readPeople } = await import("../src/lib/real-people-sources.ts");
 
