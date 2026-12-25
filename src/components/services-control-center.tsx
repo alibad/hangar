@@ -17,7 +17,7 @@ import {
   Stop,
   WarningCircle,
 } from "@phosphor-icons/react";
-import type { ConsoleTab } from "@/components/command-palette";
+import type { ConsoleTab } from "@/lib/labs";
 import { preferSubject } from "@/lib/mesh3d-shared";
 import type { Footprint } from "@/components/model-footprint";
 import { ServiceLogsButton } from "@/components/service-control";
@@ -26,6 +26,7 @@ import { useFootprintEstimates } from "@/lib/use-local-footprints";
 import { isAdopted, isOnDemand, isReady, needsAttention } from "@/lib/service-state";
 import LocalMachineRequired from "@/components/local-machine-required";
 import { isHostedRuntime } from "@/lib/runtime";
+import { Facts, Rows, Section, useDetails, type Row } from "../../kits/admin/admin-kit";
 
 type ManagedService = {
   id: string;
@@ -137,6 +138,32 @@ export default function ServicesControlCenter({ services, catalogByService, serv
   const [view, setView] = useState<"list" | "cards">("list");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const inspected = shown.find(service => service.id === selectedId) ?? shown[0];
+  const { open, leave } = useDetails();
+  const goTo = (id: string) => leave(() => { setFilter("all"); setQuery(""); setView("list"); setSelectedId(id); requestAnimationFrame(() => document.getElementById("selected-service")?.scrollIntoView({ behavior: "smooth", block: "center" })); });
+  const vramOf = (service: ManagedService) => serviceVram[service.id]?.used_mb ?? 0;
+  const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
+  const row = (service: ManagedService): Row => {
+    const ram = serviceRam[service.id]?.rss_mb ?? 0;
+    return {
+      key: service.id, label: service.name, sub: catalogByService[service.id]?.map((model) => model.id).join(", ") || service.category,
+      value: isReady(service) ? "Running" : needsAttention(service) ? "Attention" : isOnDemand(service) ? "On demand" : service.status,
+      note: vramOf(service) ? `${gb(vramOf(service))} VRAM` : ram >= 100 ? `${gb(ram)} RAM` : undefined, onOpen: () => goTo(service.id),
+    };
+  };
+  const openReady = () => open({ kicker: "Services", title: "Ready now", value: `${counts.ready}/${services.length}`, sub: "services answering their health check right now", body: <>
+    <Section title="Running"><Rows rows={services.filter(isReady).map(row)} empty="Nothing is running." /></Section>
+    <Section title="Not running"><Rows rows={services.filter((service) => !isReady(service)).map(row)} empty="Everything is up." /></Section>
+  </> });
+  const openOnDemand = () => open({ kicker: "Services", title: "On demand", value: counts.ondemand, sub: "stopped on purpose; they start when something needs them", body: <Rows rows={services.filter(isOnDemand).map(row)} empty="No service is waiting to be started." /> });
+  const openAttention = () => open({ kicker: "Services", title: "Needs attention", value: counts.attention, sub: "should be answering and is not", body: <Rows rows={services.filter(needsAttention).map(row)} empty="No active issues." /> });
+  const openGpu = () => {
+    const using = services.filter((service) => vramOf(service) > 0).toSorted((a, b) => vramOf(b) - vramOf(a));
+    const total = using.reduce((sum, service) => sum + vramOf(service), 0);
+    open({ kicker: "Services", title: "Using the GPU", value: counts.gpu, sub: "services holding graphics memory now", body: <>
+      <Facts facts={[{ label: "Held by services", value: gb(total) }]} />
+      <Section title="Who holds it"><Rows rows={using.map((service) => ({ ...row(service), value: gb(vramOf(service)), note: undefined, part: vramOf(service) / vramOf(using[0]) }))} empty="No service holds graphics memory." /></Section>
+    </> });
+  };
   const renderCard = (service: ManagedService) => <ServiceCard key={service.id} service={service} models={catalogByService[service.id] ?? []} footprint={footprints.get(service.id)} vramMb={serviceVram[service.id]?.used_mb ?? null} ramMb={serviceRam[service.id]?.rss_mb ?? null} busyAction={actionInProgress?.id === service.id ? actionInProgress.action : null} feedback={actionMessage?.id === service.id ? actionMessage : null} onDismissFeedback={() => onDismissActionMessage(service.id)} onAction={onServiceAction} onSelectTab={onSelectTab} />;
 
   return (
@@ -146,10 +173,10 @@ export default function ServicesControlCenter({ services, catalogByService, serv
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search services or models" aria-label="Search services or models" className="min-w-0 flex-1 bg-transparent text-sm text-gray-100 outline-none placeholder:text-gray-600" />
           </label>} />
       <section className="services-status-strip"><div className="grid grid-cols-2 border-t border-gray-800 sm:grid-cols-4">
-          <SummaryStat label="Ready now" value={`${counts.ready}/${services.length}`} hint="healthy processes" tone="good" />
-          <SummaryStat label="On demand" value={String(counts.ondemand)} hint="ready to start" />
-          <SummaryStat label="Needs attention" value={String(counts.attention)} hint={counts.attention ? "review now" : "no active issues"} tone={counts.attention ? "warn" : "good"} />
-          <SummaryStat label="Using GPU" value={String(counts.gpu)} hint="resident footprints" />
+          <SummaryStat label="Ready now" value={`${counts.ready}/${services.length}`} hint="healthy processes" tone="good" onOpen={openReady} />
+          <SummaryStat label="On demand" value={String(counts.ondemand)} hint="ready to start" onOpen={openOnDemand} />
+          <SummaryStat label="Needs attention" value={String(counts.attention)} hint={counts.attention ? "review now" : "no active issues"} tone={counts.attention ? "warn" : "good"} onOpen={openAttention} />
+          <SummaryStat label="Using GPU" value={String(counts.gpu)} hint="resident footprints" onOpen={openGpu} />
         </div></section>
 
       <MemoryMap services={services} serviceVram={serviceVram} serviceRam={serviceRam} memory={memory} selected={inspected?.id} onSelect={id => { setSelectedId(id); setFilter("all"); }} />
@@ -303,13 +330,13 @@ function LocalAgentAccess() {
   );
 }
 
-function SummaryStat({ label, value, hint, tone = "neutral" }: { label: string; value: string; hint: string; tone?: "neutral" | "good" | "warn" }) {
+function SummaryStat({ label, value, hint, tone = "neutral", onOpen }: { label: string; value: string; hint: string; tone?: "neutral" | "good" | "warn"; onOpen: () => void }) {
   return (
-    <span className="services-stat border-r border-t border-gray-800 px-5 py-3 first:border-l-0 sm:border-t-0">
+    <button type="button" onClick={onOpen} aria-label={`${label}: ${value}, open details`} className="stat-open services-stat text-left border-r border-t border-gray-800 px-5 py-3 first:border-l-0 sm:border-t-0">
       <span className="block text-[9px] font-semibold uppercase tracking-wider text-gray-600">{label}</span>
       <span className={`mt-0.5 block text-xl font-semibold tabular-nums ${tone === "good" ? "text-emerald-300" : tone === "warn" ? "text-amber-300" : "text-gray-100"}`}>{value}</span>
       <span className="block text-[10px] text-gray-500">{hint}</span>
-    </span>
+    </button>
   );
 }
 
@@ -538,13 +565,24 @@ function MemoryMap({ services, serviceVram, serviceRam, memory, selected, onSele
     const total = totalGb || Math.max(usedGb || 0, parts.reduce((n, x) => n + x.gb, 0)) || 1;
     const known = parts.reduce((n, x) => n + x.gb, 0), other = Math.max(0, (usedGb ?? known) - known);
     return <div className="services-mem-row">
-      <span className="services-mem-label"><b>{label}</b><small>{usedGb != null ? `${usedGb.toFixed(1)}` : known.toFixed(1)}{totalGb ? ` of ${totalGb.toFixed(0)} GB` : " GB in services"}</small></span>
+      <button type="button" className="stat-open services-mem-label" aria-label={`${label}, open details`} onClick={() => show(label, totalGb, usedGb, parts)}><b>{label}</b><small>{usedGb != null ? `${usedGb.toFixed(1)}` : known.toFixed(1)}{totalGb ? ` of ${totalGb.toFixed(0)} GB` : " GB in services"}</small></button>
       <span className="services-mem-track" role="img" aria-label={`${label}: ${parts.map(x => `${name.get(x.id)} ${x.gb.toFixed(1)} GB`).join(", ") || "no service is holding memory"}`}>
         {parts.map(x => <button key={x.id} type="button" className={`services-mem-seg ${selected === x.id ? "is-selected" : ""}`} style={{ width: `${x.gb / total * 100}%`, background: color.get(x.id) }} title={`${name.get(x.id)} · ${x.gb.toFixed(1)} GB`} aria-label={`${name.get(x.id)}, ${x.gb.toFixed(1)} GB`} onClick={() => onSelect(x.id)} />)}
         {other > 0.05 && <i className="services-mem-other" style={{ width: `${other / total * 100}%` }} title={`Other programs · ${other.toFixed(1)} GB`} />}
       </span>
       <span className="services-mem-legend">{parts.slice(0, 6).map(x => <button key={x.id} type="button" onClick={() => onSelect(x.id)}><i style={{ background: color.get(x.id) }} />{name.get(x.id)}<small>{x.gb.toFixed(1)}</small></button>)}{other > 0.05 && <span><i className="services-mem-other" />Other programs<small>{other.toFixed(1)}</small></span>}</span>
     </div>;
+  };
+  const { open, leave } = useDetails();
+  const show = (label: string, totalGb: number | undefined, usedGb: number | undefined, parts: { id: string; gb: number }[]) => {
+    const known = parts.reduce((n, x) => n + x.gb, 0), used = usedGb ?? known, other = Math.max(0, used - known);
+    open({ kicker: "Services", title: label, value: `${used.toFixed(1)} GB`, sub: totalGb ? `in use of ${totalGb.toFixed(0)} GB` : "held by services", body: <>
+      {totalGb && <Facts facts={[{ label: "Free", value: `${Math.max(0, totalGb - used).toFixed(1)} GB` }, { label: "Held by services", value: `${known.toFixed(1)} GB` }]} />}
+      <Section title="Who holds it"><Rows empty="No service is holding memory." rows={[
+        ...parts.map(x => ({ key: x.id, label: name.get(x.id), value: `${x.gb.toFixed(1)} GB`, part: x.gb / (totalGb || used || 1), onOpen: () => leave(() => onSelect(x.id)) })),
+        ...(other > 0.05 ? [{ key: "other", label: "Other programs", sub: "Not started by Hangar", value: `${other.toFixed(1)} GB`, part: other / (totalGb || used || 1) }] : []),
+      ]} /></Section>
+    </> });
   };
   const gpuParts = Object.entries(serviceVram).filter(([, v]) => v.used_mb > 0).map(([id, v]) => ({ id, gb: v.used_mb / 1024 })).sort((a, b) => b.gb - a.gb);
   const ramParts = Object.entries(serviceRam).filter(([, v]) => v.rss_mb > 50).map(([id, v]) => ({ id, gb: v.rss_mb / 1024 })).sort((a, b) => b.gb - a.gb);

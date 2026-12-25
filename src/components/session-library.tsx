@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts, Rows, Section, useDetails, type Row } from "../../kits/admin/admin-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArrowRight, Bookmark, Check, ChevronDown, ClipboardCheck, FileText, Folder, FolderInput, GitCommitHorizontal, Layers, Pin, Play, Sparkles, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -320,6 +321,12 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
   const laneOf = useMemo(() => new Map(lanes.map(l => [l.id, l])), [lanes]);
   const openProject = (id: string) => { setProject(id); setMode("active"); setFilter(""); setLimit(40); setSelectedKey(""); };
   const [shows, setShows] = useState<Show[]>([]);
+  /** Brings one session's row into view, clearing whatever hides it. */
+  const showSession = (row: LibrarySession) => {
+    setMode(row.archived ? "archived" : "active"); setFilter(""); setQuery(""); setAgent("all"); setProject("");
+    setUnreadOnly(false); setReviewedOnly(false); setLimitedOnly(false); setShows([]); if (row.probe) setShowProbes(true);
+    setError(""); setSelectedKey(row.key); focused.current = row.key;
+  };
   const pool = useMemo(() => {
     let list = rows.filter(s => mode === "archived" ? s.archived : !s.archived && (mode !== "review" || s.reviewDue));
     if (filter) list = list.filter(s => filter.startsWith("suggestion:") ? s.suggestion?.id === filter.slice(11) : s.group === filter);
@@ -374,9 +381,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
     handled.current = focus.at;
     const row = data.sessions.find(s => s.key === focus.key);
     if (!row) { setNotice(""); setError("That task is not in the session list. Its conversation may have been deleted, or it ran outside Claude Code and Codex history."); return; }
-    setMode(row.archived ? "archived" : "active"); setFilter(""); setQuery(""); setAgent("all"); setProject("");
-    setUnreadOnly(false); setReviewedOnly(false); setShows([]); if (row.probe) setShowProbes(true);
-    setError(""); setSelectedKey(row.key); focused.current = row.key;
+    showSession(row);
   }, [focus, data]);
   useEffect(() => {
     const key = focused.current;
@@ -406,7 +411,7 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
     {!data ? <HangarLoading label="Reading session history" steps={["Indexing Claude Code sessions", "Indexing Codex sessions", "Grouping them by project"]} shape="rows" /> : <>
       {!data.nativeAvailable && <p className="cw-muted">Codex section and read state are unavailable on this machine. Hangar groups still work.</p>}
       {data.truncated && <p className="cw-muted">This is a bounded index; older sessions may be outside this scan.</p>}
-      {(mode === "active" || mode === "projects") && <Overview rows={rows} lanes={lanes} />}
+      {(mode === "active" || mode === "projects") && <Overview rows={rows} lanes={lanes} onProject={openProject} onSession={showSession} />}
       <div className={`sl-main ${mode === "groups" || mode === "projects" ? "is-scroll" : ""}`}>
       {mode === "groups" ? <>
         <div className="sl-group-heading"><div><h3>One set of groups. Both agents.</h3><p>Codex sections appear as they are. Claude joins the same structure through Hangar.</p></div><form onSubmit={async e => { e.preventDefault(); if (await act({ action: "createGroup", name }, "Hangar group created.")) setName(""); }}><label className="sr-only" htmlFor="sl-group-name">New group name</label><input id="sl-group-name" placeholder="New group name" value={name} maxLength={80} onChange={e => setName(e.target.value)} required /><button disabled={busy || !name.trim()}>Create group</button></form></div>
@@ -526,7 +531,10 @@ export default function SessionLibrary({ machine, data, error: loadError, focus,
 }
 
 /** The two agents at a glance: how many sessions each has, how many projects both touched, and the last two weeks. */
-function Overview({ rows, lanes }: { rows: LibrarySession[]; lanes: ReturnType<typeof projectLanes> }) {
+function Overview({ rows, lanes, onProject, onSession }: {
+  rows: LibrarySession[]; lanes: ReturnType<typeof projectLanes>; onProject: (id: string) => void; onSession: (row: LibrarySession) => void;
+}) {
+  const { open, leave } = useDetails();
   const live = rows.filter(s => !s.archived);
   const claude = live.filter(s => agentOf(s) === "claude").length, codex = live.length - claude;
   const both = lanes.filter(l => l.claude && l.codex).length;
@@ -534,16 +542,37 @@ function Overview({ rows, lanes }: { rows: LibrarySession[]; lanes: ReturnType<t
   const days = Array.from({ length: 14 }, () => ({ claude: 0, codex: 0 }));
   for (const s of live) { const d = Math.floor((today.getTime() - lastSeen(s)) / DAY); if (d >= 0 && d < 14) days[13 - d][agentOf(s)]++; }
   const peak = Math.max(1, ...days.map(d => d.claude + d.codex));
+  type Lane = (typeof lanes)[number];
+  const sessionRow = (s: LibrarySession): Row => ({ key: s.key, label: s.title, sub: [agentOf(s) === "claude" ? "Claude" : "Codex", ...s.projects.map(p => p.name)].join(", "), note: ago(lastSeen(s)), onOpen: () => leave(() => onSession(s)) });
+  const newest = (list: LibrarySession[]) => [...list].sort((a, b) => lastSeen(b) - lastSeen(a)).map(sessionRow);
+  const openLane = (l: Lane) => open({ kicker: "Project", title: l.name, value: l.sessions.length, sub: `sessions, last worked on ${ago(l.last)}`, body: <>
+    <Facts facts={[{ label: "Claude", value: l.claude }, { label: "Codex", value: l.codex }]} />
+    <Rows rows={[{ key: "page", label: `Show only ${l.name}`, sub: "Filters the list to this project", onOpen: () => leave(() => onProject(l.id)) }]} />
+    <Section title="Sessions"><Rows rows={newest(l.sessions)} limit={20} /></Section>
+  </> });
+  const laneRows = (list: Lane[]): Row[] => [...list].sort((a, b) => b.sessions.length - a.sessions.length).map((l, _, all) => ({ key: l.id, label: l.name, sub: `${l.claude} Claude, ${l.codex} Codex`, value: l.sessions.length, note: ago(l.last), part: l.sessions.length / all[0].sessions.length, onOpen: () => openLane(l) }));
+  const openSessions = (title: string, list: LibrarySession[], sub: string) => {
+    const keys = new Set(list.map(s => s.key));
+    const inLanes = lanes.map(l => { const own = l.sessions.filter(s => keys.has(s.key)); return { ...l, sessions: own, claude: own.filter(s => agentOf(s) === "claude").length, codex: own.filter(s => agentOf(s) === "codex").length }; }).filter(l => l.sessions.length);
+    open({ kicker: "Sessions", title, value: list.length, sub, body: <>
+      <Section title="By project"><Rows rows={laneRows(inLanes)} limit={8} empty="No project is linked." /></Section>
+      <Section title="Newest"><Rows rows={newest(list)} limit={20} empty="No sessions." /></Section>
+    </> });
+  };
+  const openDay = (i: number) => {
+    const start = today.getTime() - (14 - i) * DAY;
+    openSessions(new Date(start).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" }), live.filter(s => lastSeen(s) > start && lastSeen(s) <= start + DAY), "sessions last active that day");
+  };
   return <div className="sl-overview">
     <div className="sl-stats">
-      <span><b>{live.length}</b>sessions</span>
-      <span><i className="sl-swatch is-claude" aria-hidden="true" /><b>{claude}</b>Claude</span>
-      <span><i className="sl-swatch is-codex" aria-hidden="true" /><b>{codex}</b>Codex</span>
-      <span><b>{lanes.length}</b>projects</span>
-      <span><b>{both}</b>with both agents</span>
+      <button type="button" className="stat-open" onClick={() => openSessions("All sessions", live, "not archived")}><b>{live.length}</b>sessions</button>
+      <button type="button" className="stat-open" onClick={() => openSessions("Claude", live.filter(s => agentOf(s) === "claude"), "sessions, not archived")}><i className="sl-swatch is-claude" aria-hidden="true" /><b>{claude}</b>Claude</button>
+      <button type="button" className="stat-open" onClick={() => openSessions("Codex", live.filter(s => agentOf(s) === "codex"), "sessions, not archived")}><i className="sl-swatch is-codex" aria-hidden="true" /><b>{codex}</b>Codex</button>
+      <button type="button" className="stat-open" onClick={() => open({ kicker: "Sessions", title: "Projects", value: lanes.length, sub: "with at least one session", body: <Rows rows={laneRows(lanes)} empty="No project is linked." /> })}><b>{lanes.length}</b>projects</button>
+      <button type="button" className="stat-open" onClick={() => open({ kicker: "Sessions", title: "With both agents", value: both, sub: "projects that Claude and Codex both worked on", body: <Rows rows={laneRows(lanes.filter(l => l.claude && l.codex))} empty="No project has had both." /> })}><b>{both}</b>with both agents</button>
     </div>
-    <div className="sl-days" role="img" aria-label={`Sessions active over the last 14 days: ${days.map(d => d.claude + d.codex).join(", ")}`}>
-      {days.map((d, i) => <span key={i} title={`${d.claude} Claude · ${d.codex} Codex`}><i className="is-codex" style={{ height: `${d.codex / peak * 100}%` }} /><i className="is-claude" style={{ height: `${d.claude / peak * 100}%` }} /></span>)}
+    <div className="sl-days" role="group" aria-label="Sessions active over the last 14 days">
+      {days.map((d, i) => <button type="button" key={i} disabled={!(d.claude + d.codex)} aria-label={`${13 - i} days ago: ${d.claude} Claude, ${d.codex} Codex, open details`} title={`${d.claude} Claude · ${d.codex} Codex`} onClick={() => openDay(i)}><i className="is-codex" style={{ height: `${d.codex / peak * 100}%` }} /><i className="is-claude" style={{ height: `${d.claude / peak * 100}%` }} /></button>)}
       <small>last 14 days</small>
     </div>
   </div>;

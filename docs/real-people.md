@@ -7,7 +7,7 @@
                       (stores and counts)     real-people-funnel/1  └──► Hangar, Products → Real people (read-only key)
 ```
 
-Each product keeps its own visitors and does its own counting. Hangar stores nothing and receives counts only: no ids, emails or addresses.
+Each product keeps its own visitors and does its own counting. Hangar stores nothing and receives counts only: no ids, emails or addresses. The product's own admin also gets one unnamed row per person, so its numbers can open into the visits behind them.
 
 ## What counts
 

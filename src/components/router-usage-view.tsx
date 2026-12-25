@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts, Rows, Section, useDetails } from "../../kits/admin/admin-kit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
@@ -71,6 +72,8 @@ export default function RouterUsageView() {
   const [loading, setLoading] = useState(false);
   const [gran, setGran] = useState<GranId>("day");
   const [metric, setMetric] = useState<Metric>("calls");
+
+  const { open } = useDetails();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -145,6 +148,34 @@ export default function RouterUsageView() {
   }
 
   const rows = [...buckets].reverse();
+  const { models, callers, totals } = data;
+  type Model = Snapshot["models"][number];
+  type Caller = Snapshot["callers"][number];
+  const openPeriod = (b: Bucket) => open({ kicker: "AI Router", title: b.label, value: num(b.calls), sub: "calls in this period", body: <Facts facts={[
+    { label: "On local models", value: num(b.localCalls) }, { label: "On cloud models", value: num(b.calls - b.localCalls) }, { label: "Errors", value: num(b.errors) },
+    { label: "Tokens in", value: tok(b.tokensIn) }, { label: "Tokens out", value: tok(b.tokensOut) }, { label: "Average time", value: ms(b.avgMs) }, { label: "Cloud spend", value: usd(b.cost) },
+  ]} /> });
+  const openModel = (m: Model) => open({ kicker: m.isLocal ? "Local model" : "Cloud model", title: m.model, value: num(m.calls), sub: "calls since recording began", body: <Facts facts={[
+    { label: "Share of all calls", value: `${((100 * m.calls) / (totals.calls || 1)).toFixed(1)}%` }, { label: "Errors", value: num(m.errors) }, { label: "Average time", value: ms(m.avgMs) },
+    { label: "Tokens in", value: tok(m.tokensIn) }, { label: "Tokens out", value: tok(m.tokensOut) }, { label: "Spend", value: usd(m.cost) },
+  ]} /> });
+  const openCaller = (c: Caller) => open({ kicker: "Caller", title: c.caller, value: num(c.calls), sub: "calls since recording began", body: <Facts facts={[
+    { label: "Share of all calls", value: `${((100 * c.calls) / (totals.calls || 1)).toFixed(1)}%` }, { label: "Tokens out", value: tok(c.tokensOut) }, { label: "Spend", value: usd(c.cost) },
+  ]} /> });
+  /** One number, split by model, caller and period: whatever each of those records. */
+  const openTotal = (title: string, value: string, sub: string, show: (v: number) => string, pick: { model: (m: Model) => number; caller?: (c: Caller) => number; period: (b: Bucket) => number }) => {
+    const ranked = <T,>(list: T[], of: (item: T) => number, name: (item: T) => string, go: (item: T) => void) => {
+      const some = list.filter((item) => of(item) > 0).sort((a, b) => of(b) - of(a));
+      return some.map((item) => ({ key: name(item), label: name(item), value: show(of(item)), part: of(item) / of(some[0]), onOpen: () => go(item) }));
+    };
+    const { caller } = pick;
+    const most = Math.max(1e-9, ...rows.map(pick.period));
+    open({ kicker: "AI Router", title, value, sub, body: <>
+      <Section title="By model"><Rows rows={ranked(models, pick.model, (m) => m.model, openModel)} /></Section>
+      {caller && <Section title="By caller"><Rows rows={ranked(callers, caller, (c) => c.caller, openCaller)} /></Section>}
+      <Section title={GRANS.find((g) => g.id === gran)?.label ?? "Over time"}><Rows limit={14} rows={rows.map((b) => ({ key: b.period, label: b.label, value: show(pick.period(b)), part: pick.period(b) / most, onOpen: () => openPeriod(b) }))} /></Section>
+    </> });
+  };
 
   return (
     <div className="space-y-4">
@@ -165,11 +196,11 @@ export default function RouterUsageView() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label="Calls" value={num(data.totals.calls)} note={`${num(data.totals.errors)} errors`} />
-        <Kpi label="On local models" value={`${localShare.toFixed(0)}%`} note={`${num(data.totals.localCalls)} calls`} />
-        <Kpi label="Local tokens out" value={tok(data.totals.localTokensOut)} note="generated on this box" />
-        <Kpi label="Tokens total" value={tok(data.totals.tokensIn + data.totals.tokensOut)} note="in + out" />
-        <Kpi label="Cloud spend" value={usd(data.totals.cost)} note="local calls are $0" />
+        <Kpi label="Calls" value={num(data.totals.calls)} note={`${num(data.totals.errors)} errors`} onOpen={() => openTotal("Calls", num(totals.calls), "since recording began", num, { model: (m) => m.calls, caller: (c) => c.calls, period: (b) => b.calls })} />
+        <Kpi label="On local models" value={`${localShare.toFixed(0)}%`} note={`${num(data.totals.localCalls)} calls`} onOpen={() => openTotal("On local models", num(totals.localCalls), "calls answered on this machine", num, { model: (m) => (m.isLocal ? m.calls : 0), period: (b) => b.localCalls })} />
+        <Kpi label="Local tokens out" value={tok(data.totals.localTokensOut)} note="generated on this box" onOpen={() => open({ kicker: "AI Router", title: "Local tokens out", value: tok(totals.localTokensOut), sub: "written by models on this machine", body: <Rows rows={models.filter((m) => m.isLocal).toSorted((a, b) => b.tokensOut - a.tokensOut).map((m) => ({ key: m.model, label: m.model, value: tok(m.tokensOut), note: `${num(m.calls)} calls`, part: m.tokensOut / (totals.localTokensOut || 1), onOpen: () => openModel(m) }))} empty="No local model has answered yet." /> })} />
+        <Kpi label="Tokens total" value={tok(data.totals.tokensIn + data.totals.tokensOut)} note="in + out" onOpen={() => openTotal("Tokens", tok(totals.tokensIn + totals.tokensOut), `${tok(totals.tokensIn)} in, ${tok(totals.tokensOut)} out`, tok, { model: (m) => m.tokensIn + m.tokensOut, period: (b) => b.tokensIn + b.tokensOut })} />
+        <Kpi label="Cloud spend" value={usd(data.totals.cost)} note="local calls are $0" onOpen={() => openTotal("Cloud spend", usd(totals.cost), "local calls are $0", usd, { model: (m) => m.cost, caller: (c) => c.cost, period: (b) => b.cost })} />
       </div>
 
       <div className="rounded-xl border border-gray-800 bg-gray-950 p-3">
@@ -211,8 +242,11 @@ export default function RouterUsageView() {
             const pct = peak > 0 ? (v / peak) * 100 : 0;
             const localPct = metric === "calls" && b.calls > 0 ? (b.localCalls / b.calls) * 100 : 0;
             return (
-              <div
+              <button
+                type="button"
                 key={b.period}
+                onClick={() => openPeriod(b)}
+                aria-label={`${b.label}: ${num(b.calls)} calls, open details`}
                 title={`${b.label} · ${num(b.calls)} calls (${num(b.localCalls)} local) · ${tok(
                   b.tokensIn + b.tokensOut,
                 )} tokens · ${usd(b.cost)} · avg ${ms(b.avgMs)}`}
@@ -225,7 +259,7 @@ export default function RouterUsageView() {
                   {/* Local share fills from the bottom, so the split is readable at a glance. */}
                   {localPct > 0 && <div style={{ height: `${localPct}%` }} className="w-full bg-emerald-500/70" />}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -263,8 +297,8 @@ export default function RouterUsageView() {
             </thead>
             <tbody>
               {rows.map((b) => (
-                <tr key={b.period} className="border-t border-gray-900 tabular-nums hover:bg-gray-900/50">
-                  <td className="px-3 py-1.5 text-gray-300">{b.label}</td>
+                <tr key={b.period} onClick={() => openPeriod(b)} className="cursor-pointer border-t border-gray-900 tabular-nums hover:bg-gray-900/50">
+                  <td className="px-3 py-1.5 text-gray-300"><button type="button" className="text-left underline-offset-2 hover:underline" onClick={(event) => { event.stopPropagation(); openPeriod(b); }}>{b.label}</button></td>
                   <td className="px-3 py-1.5 text-right text-gray-500">{num(b.calls)}</td>
                   <td className="px-3 py-1.5 text-right text-emerald-300/80">{num(b.localCalls)}</td>
                   <td className="px-3 py-1.5 text-right text-gray-500">{tok(b.tokensIn)}</td>
@@ -286,7 +320,7 @@ export default function RouterUsageView() {
           <p className="mb-2 text-xs font-semibold text-gray-300">By model</p>
           <div className="space-y-1.5">
             {data.models.map((m) => (
-              <div key={m.model} className="flex items-center gap-2 text-xs">
+              <button type="button" key={m.model} onClick={() => openModel(m)} className="stat-open flex min-h-8 w-full items-center gap-2 text-left text-xs">
                 <span
                   className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] uppercase ${
                     m.isLocal ? "bg-emerald-500/15 text-emerald-300" : "bg-gray-800 text-gray-500"
@@ -299,7 +333,7 @@ export default function RouterUsageView() {
                   {num(m.calls)} calls · {tok(m.tokensOut)} out · avg {ms(m.avgMs)}
                 </span>
                 <span className="w-16 shrink-0 text-right tabular-nums text-orange-200">{usd(m.cost)}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -307,13 +341,13 @@ export default function RouterUsageView() {
           <p className="mb-2 text-xs font-semibold text-gray-300">By caller</p>
           <div className="space-y-1.5">
             {data.callers.map((c) => (
-              <div key={c.caller} className="flex items-center gap-2 text-xs">
+              <button type="button" key={c.caller} onClick={() => openCaller(c)} className="stat-open flex min-h-8 w-full items-center gap-2 text-left text-xs">
                 <span className="w-44 shrink-0 truncate text-gray-300">{c.caller}</span>
                 <span className="flex-1 text-right text-[11px] text-gray-600">
                   {num(c.calls)} calls · {tok(c.tokensOut)} out
                 </span>
                 <span className="w-16 shrink-0 text-right tabular-nums text-orange-200">{usd(c.cost)}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -329,12 +363,12 @@ export default function RouterUsageView() {
   );
 }
 
-function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+function Kpi({ label, value, note, onOpen }: { label: string; value: string; note?: string; onOpen: () => void }) {
   return (
-    <div className="rounded-xl border border-gray-800 bg-gray-950 p-3">
+    <button type="button" onClick={onOpen} aria-label={`${label}: ${value}, open details`} className="stat-open rounded-xl border border-gray-800 bg-gray-950 p-3 text-left">
       <div className="text-[10px] uppercase tracking-wide text-gray-600">{label}</div>
       <div className="mt-1 text-xl font-semibold text-gray-100">{value}</div>
       {note ? <div className="text-[10px] text-gray-600">{note}</div> : null}
-    </div>
+    </button>
   );
 }
