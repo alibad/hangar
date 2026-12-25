@@ -7,10 +7,17 @@
 //   at     the address the admin serves the copy from. It ends in /live.
 //   site   a folder that holds a built website, or
 //   next   the source folder of a Next.js app
+//   within the app's place in that folder, when it holds several
 //   pages  the addresses to keep. Left out, every page the build prepares.
 //   index  the page the tour starts on, when it is not index.html
 //   env    settings for the build
 //   omit   files or folders to leave out
+//   edit   { file: [[text, new text], ...] }, changed in the copy only
+//   add    a folder of made-up answers and files to lay on top
+//   signIn a script in samples/ that signs in to the sample workspace. It gets
+//          the app's address and returns the cookies to read the pages with.
+//   answers { from: address of the running sample app, read: [addresses] },
+//          saved for the pages that ask for them
 //
 // The copy lands in copies/<id> in the run folder, and publish.cjs sends it.
 const fs = require("fs"),
@@ -43,7 +50,7 @@ function guard(at) {
     const to = allow(input.url || input, init?.method || input.method);
     return to === null
       ? Promise.resolve(
-          Response.json({ error: "This is a guided copy." }, { status: 503 }),
+          Response.json({ error: "This is a guided copy, so nothing can be saved or sent here." }, { status: 503 }),
         )
       : send(to, { headers: input.headers, signal: input.signal, ...init });
   };
@@ -88,7 +95,8 @@ function page(html, at) {
   const first = `<script>(${guard})(${JSON.stringify(at)})</script>`,
     last =
       `<script>window.hqTour=${JSON.stringify({ app: at, media: at.replace(/live$/, "") })}</script>` +
-      `<script src="${at}/hq-tour.js" defer></script>`;
+      // After the page has started, so the page does not clear the guide away.
+      `<script>addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="${at}/hq-tour.js";document.body.append(s)},300))</script>`;
   html = html
     // The loader that brings the guide in on the computer that records.
     .replace(/<script>(?:(?!<\/script>)[\s\S])*hq-tour\.js[\s\S]*?<\/script>/, "")
@@ -98,6 +106,29 @@ function page(html, at) {
   return html
     .replace(/<head[^>]*>/, (head) => head + first)
     .replace(/<\/body>(?![\s\S]*<\/body>)/, () => last + "</body>");
+}
+
+// An address with a query has a file of its own: /goals?view=mine is kept in
+// goals@view=mine.html. The site that serves the copy looks for that name first.
+function fileFor(address, html) {
+  const x = new URL(address, "http://x"),
+    query = [...x.searchParams].map((pair) => pair.join("=")).sort().join(",");
+  return (
+    (x.pathname.replace(/\/$/, "") || "/index") +
+    (query && "@" + query.replace(/[^\w=,.-]/g, "~")) +
+    (html ? ".html" : "")
+  );
+}
+
+async function save(url, address, at, out, headers) {
+  const r = await fetch(url, { headers }),
+    html = /html/.test(r.headers.get("content-type")),
+    file = path.join(out, fileFor(address, html));
+  if (!r.ok) throw Error(address + " answered " + r.status);
+  if (!new URL(r.url).pathname.endsWith(new URL(url).pathname.replace(/\/$/, "")))
+    throw Error(address + " moved to " + r.url);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, html ? page(await r.text(), at) : Buffer.from(await r.arrayBuffer()));
 }
 
 const keep = (name, omit = []) =>
@@ -145,17 +176,28 @@ const freePort = () =>
 
 async function next(id, cfg, out) {
   // Built in a folder of its own, so a running dev server is left alone.
-  const dir = path.join(run, "copies", ".build", id),
+  const all = path.join(run, "copies", ".build", id),
+    dir = path.join(all, cfg.within || ""),
     log = fs.openSync(path.join(run, "log", id + "-copy.log"), "w");
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  fs.rmSync(all, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(all), { recursive: true });
   // -c shares the disk blocks with the original, so a copy takes no space.
-  cp.execFileSync("cp", ["-cR", cfg.next, dir]);
-  for (const name of [".next", ".git", ...(cfg.omit || [])])
+  cp.execFileSync("cp", ["-cR", cfg.next, all]);
+  fs.rmSync(path.join(all, ".git"), { recursive: true, force: true });
+  for (const name of [".next", ...(cfg.omit || [])])
     fs.rmSync(path.join(dir, name), { recursive: true, force: true });
   for (const name of fs.readdirSync(dir))
     // Only the settings below. The copy never holds a key.
     if (/^\.env/.test(name)) fs.rmSync(path.join(dir, name));
+
+  for (const [name, changes] of Object.entries(cfg.edit || {})) {
+    let text = fs.readFileSync(path.join(dir, name), "utf8");
+    for (const [from, to] of changes) {
+      if (!text.includes(from)) throw Error(`${id}: ${name} no longer has "${from}"`);
+      text = text.replaceAll(from, () => to);
+    }
+    fs.writeFileSync(path.join(dir, name), text);
+  }
 
   const own = fs.readdirSync(dir).find((n) => /^next\.config\.(js|mjs|cjs|ts|mts)$/.test(n));
   if (own) fs.renameSync(path.join(dir, own), path.join(dir, own.replace("config", "own")));
@@ -193,30 +235,24 @@ async function next(id, cfg, out) {
   const port = await freePort(),
     server = cp.spawn(process.execPath, [bin, "start", "-H", "127.0.0.1", "-p", port], options);
   try {
-    const read = async (address) => {
-      for (let tries = 0; ; tries++)
-        try {
-          return await fetch(`http://127.0.0.1:${port}${cfg.at}${address}`);
-        } catch (e) {
-          if (tries > 100) throw e;
-          await new Promise((r) => setTimeout(r, 200));
-        }
-    };
-    for (const address of pages) {
-      const r = await read(address === "/" ? "" : address),
-        kind = r.headers.get("content-type") || "";
-      if (!r.ok) throw Error(id + ": " + address + " answered " + r.status);
-      const clean = address.split("?")[0].replace(/\/$/, "") || "/index",
-        file = path.join(out, clean + (/html/.test(kind) ? ".html" : ""));
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, /html/.test(kind) ? page(await r.text(), cfg.at) : Buffer.from(await r.arrayBuffer()));
-    }
+    const base = `http://127.0.0.1:${port}${cfg.at}`;
+    for (let tries = 0; ; tries++)
+      try {
+        await fetch(base);
+        break;
+      } catch (e) {
+        if (tries > 100) throw e;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    const cookie = cfg.signIn && (await require("./samples/" + cfg.signIn)(base));
+    for (const address of pages)
+      await save(base + address.replace(/^\/(?=\?|$)/, ""), address, cfg.at, out, cookie ? { cookie } : {});
   } finally {
     server.kill();
   }
   const index = path.join(out, "index.html");
   if (cfg.index) fs.copyFileSync(path.join(out, cfg.index), index);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(all, { recursive: true, force: true });
 }
 
 async function make(id) {
@@ -227,6 +263,9 @@ async function make(id) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   await (cfg.next ? next(id, cfg, out) : site(cfg, out));
+  if (cfg.add) copyFiles(cfg.add, out);
+  for (const address of cfg.answers?.read || [])
+    await save(cfg.answers.from + address, address, cfg.at, out);
   if (!fs.existsSync(path.join(out, "index.html"))) throw Error(id + ": no start page");
   const files = fs
     .readdirSync(out, { recursive: true })
