@@ -17,6 +17,7 @@
 .rp-card .rp-sources { display: flex; flex-wrap: wrap; gap: 8px; }
 .rp-sources li { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px solid var(--workspace-line); border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .rp-sources b { text-transform: capitalize; }
+.rp-features b { text-transform: none; }
 .rp-card summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .rp-card dl { display: grid; gap: 8px; margin: 10px 0; }
 .rp-card dt { font-size: 13px; font-weight: 600; }

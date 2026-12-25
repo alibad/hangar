@@ -33,6 +33,8 @@ function ProductFunnel({ report, range }: { report: PeopleReport; range: FunnelR
     <p><b>{share(w.cameBack, top)}</b> came back on a later day ({w.cameBack.toLocaleString()}).{report.noAccounts && " It has no accounts, so the funnel ends at use."}</p>
     {w.sources.length > 0 && <ul className="rp-sources" aria-label="Where they came from">{w.sources.slice(0, 6).map((s) =>
       <li key={s.source}><b>{s.source}</b> {s.visited.toLocaleString()}<small>{share(s.engaged, s.visited)} engaged</small></li>)}</ul>}
+    {w.features.length > 0 && <ul className="rp-sources rp-features" aria-label="What they did">{w.features.map((f) =>
+      <li key={f.name}><b>{f.name}</b> {f.people.toLocaleString()}<small>{share(f.people, top)}</small></li>)}</ul>}
     <details><summary>What each step means</summary>
       <dl>{steps.map((s) => <div key={s.key}><dt>{s.label}</dt><dd>{s.means}</dd></div>)}</dl>
       <p>Left out: bots and page loads nobody touched, {staff} staff {staff === 1 ? "browser" : "browsers"}, and {existingMembers} from people who already had an account.</p>
