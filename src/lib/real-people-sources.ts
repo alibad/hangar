@@ -22,6 +22,7 @@ export function isFunnelReport(value: unknown): value is FunnelReport {
       && Array.isArray(w.steps) && w.steps.length === FUNNEL_STEPS.length
       && list(w.steps, (s) => typeof s.key === "string" && typeof s.label === "string" && typeof s.means === "string" && count(s.people))
       && list(w.sources, (s) => typeof s.source === "string" && count(s.visited) && count(s.engaged) && count(s.signedUp))
+      && list(w.features, (f) => typeof f.name === "string" && count(f.people))
       && list([w.leftOut], (l) => count(l.staff) && count(l.existingMembers)));
 }
 
