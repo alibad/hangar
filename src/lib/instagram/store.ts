@@ -34,6 +34,9 @@ export type ReviewProduct = {
   hold?: string;
   delivery: "api" | "browser" | "unverified" | "none";
 };
+/** Why an app is off the posting list: it helps make content, it isn't posted for, or it is now part of another app. */
+export type Aside = Record<string, { as: "tool" | "off" | "merged"; at: string; into?: string; moved?: string[] }>;
+export type AsideApp = { id: string; as: "tool" | "off" | "merged"; name: string; bio: string; link: string; image: string | null; videos: number; into?: string };
 export type Release = {
   mode: "content" | "now" | "timed";
   status: "ready" | "queued" | "sending" | "check" | "published" | "blocked" | "scheduled";
@@ -53,7 +56,8 @@ export type Release = {
   receipt?: string;
 };
 export type Story = {
-  series?: { title: string; episode: number; size: number; volume?: number };
+  /** `merged`: the app this story was made for, before that app became part of this one. */
+  series?: { title: string; episode: number; size: number; volume?: number; merged?: string };
   feedback?: { text: string; at: string; revision: number }[];
   release?: Release;
   id: string;
@@ -88,6 +92,8 @@ export type Studio = {
   profiles?: import("../portfolio-data-shared").InstagramAccounts;
   setup?: ReturnType<typeof signupQueue>;
   review?: ReviewProduct[];
+  /** Apps off the posting list. Their Reels and picks are kept. */
+  aside?: AsideApp[];
   destinations: Record<string, import("./destinations").LinkReport>;
   brands: Brand[];
   stories: Story[];
@@ -260,6 +266,14 @@ export function openStudio(root: string) {
     log(p.id, event, next.revision);
     return next;
   }
+  /** The only way a Reel changes app. */
+  function move(p: Story, from: string, event: string) {
+    const next = { ...p, revision: p.revision + 1 };
+    const ok = db.prepare("UPDATE cards SET host=?,body=?,rev=rev+1 WHERE id=? AND host=? AND rev=?")
+      .run(p.host, JSON.stringify(next), p.id, from, p.revision);
+    check(ok.changes, "This post changed. Refresh and retry.", 409);
+    log(p.id, event, next.revision);
+  }
   function profile(b: Brand) {
     const next = { ...b, revision: b.revision + 1 };
     const ok =
@@ -290,6 +304,7 @@ export function openStudio(root: string) {
     seed,
     card,
     save,
+    move,
     close() {
       db.close();
     },

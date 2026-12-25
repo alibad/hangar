@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, Eye, Film, Mail, Send } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, Eye, Film, Mail, Send, Undo2 } from "lucide-react";
 import { ProductEmblem } from "@/components/products/product-surface";
+import { SearchPicker } from "@/components/ui/search-picker";
 import type { MobileRequest } from "@/app/mobile/use-report";
 import type { Studio } from "@/lib/instagram/store";
 import Picks from "./instagram-picks";
@@ -36,6 +37,30 @@ function Run({ data, run }: { data: Studio; run: (op: string, args?: Record<stri
   </section>;
 }
 
+/** Apps Hangar makes no posts for: the ones that help make videos, and the ones taken out. Each can come back. */
+function Aside({ data, run }: { data: Studio; run: (op: string, args?: Record<string, unknown>) => Promise<boolean> }) {
+  const all = data.aside ?? [], posting = data.brands.filter(b => data.review?.some(r => r.host === b.id));
+  const nameOf = (id?: string) => data.brands.find(b => b.id === id)?.name ?? id;
+  const groups = [
+    { title: "Content tools", note: "They help make the videos. Nothing is posted for them.", apps: all.filter(a => a.as === "tool") },
+    { title: "Not posted for", note: "Left out of the email, Picks and the accounts to create.", apps: all.filter(a => a.as !== "tool") },
+  ];
+  return <section className="it-aside" aria-label="Apps off the posting list">
+    {groups.map(({ title, note, apps }) => apps.length > 0 && <div key={title}>
+      <h4>{title}</h4><small>{note}</small>
+      <ul>{apps.map(a => <li key={a.id}>
+        <ProductEmblem name={a.name} sources={a.image ? [a.image] : []} />
+        <div><b>{a.name}</b><small>{a.as === "merged" ? "Now part of " + nameOf(a.into) : a.bio}</small></div>
+        {a.link && <a href={a.link} target="_blank" rel="noreferrer" aria-label={"Open " + a.name}><ArrowUpRight size={16} />Open</a>}
+        {a.as !== "merged" && <button onClick={() => void run("aside", { host: a.id, as: "on" })} aria-label={"Bring back " + a.name}><Undo2 size={15} />Bring back</button>}
+      </li>)}</ul>
+    </div>)}
+    <div className="it-out"><span>Take another app out</span>
+      <SearchPicker label="App to take out" compact value="" placeholder="Choose an app" options={posting.map(b => ({ id: b.id, label: b.name, detail: b.id.replace(/^product:/, ""), image: b.image }))}
+        onChange={host => { if (host) void run("aside", { host, as: "off" }); }} /></div>
+  </section>;
+}
+
 export default function InstagramToday({ data, run }: { data: Studio; run: (op: string, args?: Record<string, unknown>) => Promise<boolean> }) {
   return <div className="it">
     <Run data={data} run={run} />
@@ -43,5 +68,6 @@ export default function InstagramToday({ data, run }: { data: Studio; run: (op: 
       const image = data.brands.find(b => b.id === host)?.image;
       return <ProductEmblem name={name} sources={image ? [image] : []} />;
     }} />
+    <Aside data={data} run={run} />
   </div>;
 }

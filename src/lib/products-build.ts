@@ -183,7 +183,12 @@ export function buildProducts(input: BuildInput): Pick<ProductsReport, "products
   for (const group of config.groups ?? []) {
     const members = group.members.flatMap(id => byId.get(id) ?? []);
     if (!members.length || config.products[group.id]?.hidden) continue;
-    const projects = new Map(members.flatMap(member => member.projects.map(project => [project.id, project] as const)));
+    const projects = new Map<string, VercelProject>();
+    // Two sites served by one project share its id. Grouped, that project answers at both addresses.
+    for (const project of members.flatMap(member => member.projects)) {
+      const seen = projects.get(project.id);
+      projects.set(project.id, seen ? { ...seen, domains: [...new Set([...seen.domains, ...project.domains])], repo: seen.repo ?? project.repo } : project);
+    }
     const repos = new Map([...members.flatMap(member => [...member.repos]), ...group.repos.filter(repo => !hidden(repo))]
       .map(repo => [lower(repo), repo]));
     for (const member of members) byId.delete(member.id);
