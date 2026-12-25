@@ -127,7 +127,8 @@ for id, app in apps.items():
             valid = (
                 f.exists()
                 and vtt.exists()
-                and vtt.read_text().count(" --> ") == len(order)
+                and vtt.read_text().count(" --> ")
+                == len(order) + (2 if role == 0 and "opening" in g else 0)
                 and all(
                     (d / f"scene-{i}-{l}.mp4").exists()
                     and (d / f"scene-{i}-{l}.mp4").stat().st_mtime <= f.stat().st_mtime

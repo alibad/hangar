@@ -1,0 +1,215 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Fraunces; src: url(fonts/fraunces.woff2); font-weight: 100 900; }
+  @font-face { font-family: Instrument; src: url(fonts/instrument-sans.woff2); font-weight: 400 700; }
+  html, body { margin: 0; background: #17110d; }
+  canvas { display: block; }
+</style>
+<canvas width="1360" height="820"></canvas>
+<script>
+// System Designer's opening and closing, drawn one frame at a time.
+//
+//   draw(part, lang, t, marks)
+//
+// t is in seconds. marks holds the time each sentence starts, then the end, so the
+// picture follows the voice in either language. Nothing here is random or timed by
+// the clock: the same t always draws the same frame.
+const c = document.querySelector("canvas").getContext("2d");
+const W = 1360, H = 820;
+const INK = "#17110d", CREAM = "#fbf1e4", DIM = "#8d7f73", LINE = "#3d3128",
+  CALM = "#38bdf8", GOOD = "#34d399", HOT = "#fb923c", BAD = "#f4433c";
+const HEAD = "Fraunces, 'Geeza Pro', 'Noto Naskh Arabic', serif",
+  BODY = "Instrument, 'SF Arabic', 'Geeza Pro', 'Noto Sans Arabic', sans-serif";
+
+const WORDS = {
+  en: {
+    day: "Launch day", api: "Your API", queue: "Queue", rate: "requests / second", wait: "response time",
+    who: ["Shop", "Mobile app", "Customer 3", "Partner"],
+    notes: [["Support", "Checkout is timing out"], ["Sales", "Is the site down?"], ["Your manager", "Who is on this?"]],
+    ask: "What do you do?",
+    close: "Be ready before launch day.", start: "Start with your first request",
+  },
+  ar: {
+    day: "يوم الإطلاق", api: "خدمتك", queue: "الانتظار", rate: "طلب في الثانية", wait: "زمن الاستجابة",
+    who: ["المتجر", "تطبيق الجوال", "العميل 3", "شريك"],
+    notes: [["الدعم", "الدفع لا يكتمل"], ["المبيعات", "هل توقف الموقع؟"], ["مديرك", "من يتولى الأمر؟"]],
+    ask: "ماذا ستفعل؟",
+    close: "كن مستعداً قبل يوم الإطلاق.", start: "ابدأ بأول طلب",
+  },
+};
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const mix = (a, b, k) => a + (b - a) * k;
+const after = (t, at, over = 0.5) => ease((t - at) / over);
+const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+const blend = (a, b, k) => {
+  const p = (h) => h[0] === "#" ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : h.match(/\d+/g).map(Number);
+  const x = p(a), y = p(b);
+  return "rgb(" + x.map((v, i) => Math.round(mix(v, y[i], clamp(k)))).join() + ")";
+};
+
+function text(s, x, y, size, { font = BODY, weight = 500, color = CREAM, align = "center", rtl = false, alpha = 1 } = {}) {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.font = `${weight} ${size}px ${font}`;
+  c.textAlign = align;
+  c.textBaseline = "middle";
+  c.direction = rtl ? "rtl" : "ltr";
+  c.fillStyle = color;
+  c.fillText(s, x, y);
+  c.restore();
+}
+function box(x, y, w, h, r, fill, stroke, width = 2) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(); }
+}
+function dot(x, y, r, color) {
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = color; c.fill();
+}
+const curve = (a, b, k) => {
+  const m = (a[0] + b[0]) / 2, u = 1 - k;
+  return [
+    u * u * u * a[0] + 3 * u * u * k * m + 3 * u * k * k * m + k * k * k * b[0],
+    u * u * u * a[1] + 3 * u * u * k * a[1] + 3 * u * k * k * b[1] + k * k * k * b[1],
+  ];
+};
+function wire(a, b, color, width = 2) {
+  const m = (a[0] + b[0]) / 2;
+  c.beginPath(); c.moveTo(...a); c.bezierCurveTo(m, a[1], m, b[1], ...b);
+  c.strokeStyle = color; c.lineWidth = width; c.stroke();
+}
+/** Requests along a wire. `rate` a second, each taking `over` seconds, from time `from`. */
+function stream(t, a, b, rate, over, color, seed, from = -9, to = 1e9, r = 5) {
+  for (let n = Math.ceil((Math.max(from, t - over)) * rate); n / rate <= Math.min(t, to); n++) {
+    const k = (t - n / rate) / over;
+    if (k < 0 || k > 1) continue;
+    const [x, y] = curve(a, b, k), j = (hash(n + seed) - 0.5) * (rate > 12 ? 26 : 6) * Math.sin(k * Math.PI);
+    dot(x, y + j, r, color);
+  }
+}
+
+const WHO = [[230, 230], [230, 350], [230, 470], [230, 590]], GATE = [680, 410], SERVERS = [[1130, 250], [1130, 410], [1130, 570]];
+
+function world(t, L, rtl, { flood, queue, down, calm = 0 }) {
+  const f = after(t, flood, 1.2) * (1 - calm), q = after(t, queue, 2.2) * (1 - calm), d = after(t, down, 0.25) * (1 - calm);
+  // wires
+  WHO.forEach((p, i) => wire([p[0] + 88, p[1]], [GATE[0] - 92, GATE[1]], i === 2 ? blend(LINE, "#7a2620", f) : LINE, i === 2 ? 2 + 3 * f : 2));
+  SERVERS.forEach((p, i) => wire([GATE[0] + 92, GATE[1]], [p[0] - 78, p[1]], i === 1 ? blend(LINE, "#2a211b", d) : LINE));
+  // requests in
+  WHO.forEach((p, i) => stream(t, [p[0] + 88, p[1]], [GATE[0] - 92, GATE[1]], 1.6 + i * 0.25, mix(1.5, 2.6, q), CALM, i * 50));
+  if (f > 0) stream(t, [WHO[2][0] + 88, WHO[2][1]], [GATE[0] - 92, GATE[1]], 46, 1.15, BAD, 900, flood, 1e9, 4.5);
+  // requests out
+  SERVERS.forEach((p, i) => {
+    const heat = blend(blend(CALM, HOT, f), BAD, i !== 1 ? d : 0);
+    stream(t, [GATE[0] + 92, GATE[1]], [p[0] - 78, p[1]], f > 0.5 ? 9 : 2.2, 1.3, heat, 300 + i * 40, f > 0.5 ? flood : -9, i === 1 && !calm ? down : 1e9);
+  });
+  // customers
+  WHO.forEach((p, i) => {
+    const bad = i === 2 ? f : 0, shake = bad * Math.sin(t * 55) * 2;
+    box(p[0] - 88 + shake, p[1] - 32, 176, 64, 14, blend("#241b15", "#4a1512", bad), blend(LINE, BAD, bad), 2 + bad);
+    text(L.who[i], p[0] + shake, p[1] + 1, 21, { rtl, color: blend(CREAM, "#ffd9d4", bad) });
+  });
+  // waiting requests stack up in front of the API
+  const n = Math.floor(q * 60);
+  for (let i = 0; i < n; i++) dot(GATE[0] - 66 + (i % 10) * 14.6, GATE[1] - 86 - Math.floor(i / 10) * 15, 5.5, i % 7 ? BAD : CALM);
+  if (q > 0.02) text(L.queue, GATE[0], GATE[1] - 86 - Math.ceil(n / 10) * 15 - 16, 18, { rtl, color: HOT, alpha: clamp(q * 4) });
+  // API
+  const strain = Math.max(f * 0.6, q);
+  box(GATE[0] - 92, GATE[1] - 62, 184, 124, 20, blend("#2b211a", "#4a2314", strain), blend(CALM, HOT, strain), 3);
+  text(L.api, GATE[0], GATE[1] + 1, 27, { rtl, weight: 600 });
+  // servers
+  SERVERS.forEach((p, i) => {
+    const off = i === 1 ? d : 0, hot = i === 1 ? f * 0.7 : Math.max(f * 0.7, d), jolt = i === 1 ? Math.sin(t * 70) * 7 * clamp(1 - (t - down) / 0.4) * (t > down && !calm ? 1 : 0) : 0;
+    c.save();
+    c.globalAlpha *= mix(1, 0.75, off);
+    box(p[0] - 78 + jolt, p[1] - 48, 156, 96, 14, blend("#241b15", "#120d0a", off), blend(blend(GOOD, HOT, hot), "#5b4a40", off), 3);
+    for (let k = 0; k < 3; k++) {
+      box(p[0] - 58 + jolt, p[1] - 27 + k * 22, 84, 9, 4, blend("#4b3c31", "#2a211b", off));
+      dot(p[0] + 48 + jolt, p[1] - 22 + k * 22, 5, off > 0.5 ? "#3a2e26" : blend(GOOD, HOT, hot));
+    }
+    c.restore();
+    if (off > 0) {
+      c.save(); c.globalAlpha *= off; c.strokeStyle = BAD; c.lineWidth = 9; c.lineCap = "round";
+      const s = 26 * mix(1.6, 1, off);
+      c.beginPath(); c.moveTo(p[0] - s, p[1] - s); c.lineTo(p[0] + s, p[1] + s); c.moveTo(p[0] + s, p[1] - s); c.lineTo(p[0] - s, p[1] + s); c.stroke();
+      c.restore();
+    }
+  });
+  // two readings
+  const rate = Math.round(mix(1240, 48600, f) + Math.sin(t * 3) * mix(20, 700, f)), wait = mix(mix(0.08, 4.2, q), 11.6, d);
+  const read = (x, value, label, color) => {
+    text(value, x, 712, 44, { weight: 600, color });
+    text(label, x, 756, 18, { rtl, color: DIM });
+  };
+  read(480, rate.toLocaleString("en-US"), L.rate, blend(CREAM, BAD, f));
+  read(880, wait < 1 ? Math.round(wait * 1000) + " ms" : wait.toFixed(1) + " s", L.wait, blend(CREAM, BAD, Math.max(q, d)));
+}
+
+function logo(x, y, s, k) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.translate(-12, -12);
+  c.strokeStyle = CALM; c.lineWidth = 1.7; c.lineCap = "round"; c.globalAlpha *= k;
+  for (const [a, b] of [[6, 6], [18, 6], [12, 18]]) { c.beginPath(); c.arc(a, b, 2, 0, 7); c.stroke(); }
+  c.beginPath(); c.moveTo(8, 7.5); c.lineTo(11.2, 16); c.moveTo(16, 7.5); c.lineTo(12.8, 16); c.moveTo(8, 6); c.lineTo(16, 6); c.stroke();
+  c.restore();
+}
+
+/** Sentences: launch day / a script floods the API / requests pile up / a server stops, all eyes on you / what do you do? */
+function opening(t, L, rtl, m) {
+  const [, flood, pile, down, ask, end] = m, eyes = mix(down, ask, 0.42), dark = after(t, ask - 0.15, 0.35);
+  c.save();
+  const punch = 1 + 0.02 * after(t, flood, 3) + 0.05 * after(t, eyes, ask - eyes);
+  c.translate(W / 2, H / 2); c.scale(punch, punch); c.translate(-W / 2, -H / 2);
+  c.globalAlpha = 1;
+  world(t, L, rtl, { flood, queue: pile, down });
+  c.restore();
+  const title = 1 - after(t, flood - 0.2, 0.5);
+  text(L.day, W / 2, 110, mix(58, 66, title), { font: HEAD, weight: 600, rtl, alpha: Math.max(title, 0) });
+  L.notes.forEach(([who, what], i) => {
+    const k = after(t, eyes + i * (ask - eyes) * 0.27, 0.28);
+    if (!k) return;
+    const x = [70, 880, 475][i], y = [70, 96, 176][i] + (1 - k) * -30;
+    c.save(); c.globalAlpha = k;
+    c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 30; c.shadowOffsetY = 10;
+    box(x, y, 410, 92, 18, CREAM);
+    c.shadowColor = "transparent";
+    const at = rtl ? x + 384 : x + 26, align = rtl ? "right" : "left";
+    text(who, at, y + 28, 18, { rtl, align, color: "#8a5a3c", weight: 600 });
+    text(what, at, y + 61, 25, { rtl, align, color: INK, weight: 600 });
+    c.restore();
+  });
+  if (dark) {
+    c.fillStyle = `rgba(23,17,13,${0.94 * dark})`; c.fillRect(0, 0, W, H);
+    text(L.ask, W / 2, H / 2, mix(88, 98, after(t, ask, Math.max(0.6, end - ask))), { font: HEAD, weight: 600, rtl, alpha: dark });
+  }
+}
+
+/** Sentences: launch day again, calm / this time you know / start. */
+function closing(t, L, rtl, m) {
+  const turn = m.length > 2 ? m.at(-2) : m.at(-1) / 2, k = after(t, turn - 0.25, 0.5);
+  c.save(); c.globalAlpha = after(t, 0, 0.35);
+  world(t, L, rtl, { flood: 1e6, queue: 1e6, down: 1e6, calm: 1 });
+  text(L.close, W / 2, 110, 52, { font: HEAD, weight: 600, rtl, alpha: 1 - k });
+  c.restore();
+  if (k) {
+    c.fillStyle = `rgba(23,17,13,${0.97 * k})`; c.fillRect(0, 0, W, H);
+    c.save(); c.globalAlpha = k;
+    logo(W / 2, 290, mix(5.4, 6, k), 1);
+    text("System Designer", W / 2, 432, 74, { font: HEAD, weight: 600 });
+    text(L.start, W / 2, 512, 30, { rtl, color: "#d9c9b8" });
+    text("systemdesigner.net", W / 2, 590, 26, { color: CALM, weight: 600 });
+    c.restore();
+  }
+}
+
+window.ready = Promise.all([document.fonts.load("600 40px Fraunces"), document.fonts.load("500 20px Instrument")]);
+window.draw = (part, lang, t, marks) => {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.fillStyle = INK; c.fillRect(0, 0, W, H);
+  ({ opening, closing })[part](t, WORDS[lang], lang === "ar", marks);
+};
+</script>

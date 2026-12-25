@@ -127,13 +127,20 @@ function collect(id) {
         starts: cues.map((c) => c[0]),
       };
     }
+    const labels = tour.scenes.map((i) => pair(data.scenes[i].label));
     // The overview shows its last chapter, so it does not look like the first role's tour.
     const poster = "poster-" + tour.scenes.at(n ? 0 : -1) + ".jpg";
     return {
       tour: n,
       role: tour.role,
       title: tour.title,
-      chapters: tour.scenes.map((i) => pair(data.scenes[i].label)),
+      ...(n || !data.opening
+        ? { chapters: labels }
+        : {
+            // Only the film has the drawn opening and closing.
+            chapters: [pair(data.opening.label), ...labels, pair(data.closing.label)],
+            liveChapters: labels,
+          }),
       poster: add(poster) ? poster : null,
       films,
     };

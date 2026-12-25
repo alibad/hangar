@@ -57,6 +57,16 @@ See [mobile setup and verification](native/device/mobile/README.md) for the dedi
 
 Add `native/samples/<id>.cjs`. It gets the browser page before anything loads, and answers the app's requests with a made-up set. `verify.cjs` and `record.cjs` use it, so neither the pictures nor the film show real numbers or people. `samples/hangar.cjs` is an example.
 
+## Open a film with a story
+
+An overview film can start with a drawn scene that sets up the problem, and end with one that says where to begin. Add `"opening"` and `"closing"`, each with a `label` and a `say`, to the app's guide, and draw them in `native/openings/<id>.html`; `openings/system.html` is an example. The live tour does not show them, so its first chapter still has to say what the app is.
+
+```sh
+python3 speech.py "$RUN"
+node opening.cjs "$RUN" system
+python3 films.py "$RUN"
+```
+
 ## Show the tours in an app's own admin
 
 `publish.cjs` copies an app's films, captions, narration and, for a static build, the guided app copy to a private Vercel Blob store. An app's admin reads them from there through a route that checks for an admin on every request. Each app has one folder, named by its key in apps.json, with a `manifest.json` that lists its tours. A new recording appears in the admin once it is published. The app itself is not changed or deployed.
