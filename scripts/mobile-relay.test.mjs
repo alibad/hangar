@@ -182,8 +182,9 @@ test("approval requires a fresh preview on this encrypted connection, never repl
   assert.equal((await next.call(p,"handoff",start)).status,409);
   const {frame}=packet(p,link.challenge,"handoff",start);
   assert.equal(answer(p,link.challenge,await link.send(frame)).data.id,"job-id");
-  assert.equal(await link.send(frame),"denied");
-  assert.equal(await next.send(frame),"denied");
+  // A repeated message is refused, but a known phone is asked to reconnect rather than told to forget this computer.
+  assert.equal(await link.send(frame),"retry");
+  assert.equal(await next.send(frame),"retry");
   assert.equal((await link.call(p,"handoff",start)).status,409);
   assert.equal((await next.call(p,"handoff",preview)).status,200);
   f.tick(300001);

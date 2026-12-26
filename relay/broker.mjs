@@ -3,7 +3,7 @@ import { timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { frameOver, maxFrame, keyPattern } from "./wire.mjs";
+import { frameOver, maxFrame, keyPattern, trustedFrame } from "./wire.mjs";
 
 const assets = new Map([
   ["/mobile", ["index.html", "text/html; charset=utf-8"]],
@@ -29,7 +29,7 @@ export function broker({ token, dir, origin, phoneOrigin = "" }) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; manifest-src 'self'; connect-src " + origin.replace(/^http/, "ws") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; connect-src 'self' " + origin.replace(/^http/, "ws") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     if (!["HEAD","GET"].includes(req.method)) return res.writeHead(405).end();
     if (req.url === "/health") return res.writeHead(200, {"Content-Type":"text/plain"}).end("ok");
     const asset = files.get(req.url === "/" ? "/mobile" : req.url);
@@ -67,6 +67,8 @@ export function broker({ token, dir, origin, phoneOrigin = "" }) {
         ws.on("message", (msg, binary) => {
           if (binary || host !== ws) return ws.terminate();
           const dest = phones.get(msg.toString("utf8", 0, 36));
+          // The host says this once it has opened a sealed message from a phone it knows. Everyone else stays on small frames.
+          if (msg.length === 43 && msg.toString("utf8", 36) === "trusted") { if (dest) dest.trusted = true; return; }
           if (dest?.readyState === 1 && dest.bufferedAmount < maxFrame * 2) dest.send(msg.subarray(36), { binary: false });
         });
       } else {
@@ -85,9 +87,9 @@ export function broker({ token, dir, origin, phoneOrigin = "" }) {
         let budget = 24, last = Date.now();
         ws.on("message", (msg, binary) => {
           const now = Date.now();
-          budget = Math.min(24, budget + (now-last) / 500) - 1;
+          budget = Math.min(ws.trusted ? 60 : 24, budget + (now-last) / (ws.trusted ? 100 : 500)) - 1;
           last = now;
-          if (binary || frameOver(msg, 8192) || budget < 0 || host !== connected ||
+          if (binary || frameOver(msg, ws.trusted ? trustedFrame : 8192) || budget < 0 || host !== connected ||
             connected.readyState !== 1 || connected.bufferedAmount > maxFrame || msg[0] !== 123) return ws.close(1008);
           idle.refresh();
           connected.send(id + msg.toString());

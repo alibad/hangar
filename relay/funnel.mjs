@@ -20,7 +20,7 @@ export function readFunnel(dir) {
   return null;
 }
 
-export function funnelLink({ root, dir, port, validate, command, profile = null }) {
+export function funnelLink({ root, dir, vault, port, validate, command, profile = null }) {
   let branded = false;
   try { branded = readFileSync(join(dir, "phone-origin"), "utf8").trim() === goOrigin; }
   catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -88,7 +88,7 @@ export function funnelLink({ root, dir, port, validate, command, profile = null 
       if (stopped || service !== server) return;
       const target = "http://127.0.0.1:" + service.address().port;
       settings.local = target;
-      host = createHost({ dir, port, validate, settings });
+      host = createHost({ dir, vault, port, validate, settings });
       issue = "";
       const processHandle = spawn(command, ["funnel", "--https=" + httpsPort, target], {
         stdio: ["ignore", "pipe", "pipe"], windowsHide: true,

@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHost, readSettings } from "../../relay/host.mjs";
 import { broker } from "../../relay/broker.mjs";
@@ -10,6 +11,8 @@ import { tailscaleCommand } from "./tailnet-cli";
 
 const root = process.cwd();
 const dir = join(root, "var", "relay");
+/** A second copy outside the checkout, so cleaning or re-cloning Hangar never unpairs a phone. */
+const vault = join(homedir(), ".hangar", "phones");
 const port = Number(process.env.PORT) || 8003;
 const validate = (body: unknown, op: string) => op === "reel" ? reelBody(body) : handoffBody(body);
 type Host = ReturnType<typeof createHost>;
@@ -23,11 +26,11 @@ type Relay = {
 const agent = globalThis as typeof globalThis & { hangarRelay?: Relay; startingRelay?: boolean };
 
 function attach(settings: Settings) {
-  return createHost({ dir, port, settings, validate });
+  return createHost({ dir, vault, port, settings, validate });
 }
 
 function stableLink(profile = readFunnel(dir)): Relay {
-  const link = funnelLink({ root, dir, port, validate, command: tailscaleCommand(), profile });
+  const link = funnelLink({ root, dir, vault, port, validate, command: tailscaleCommand(), profile });
   const relay: Relay = { ...link, kind: "funnel", stop(disable) {
     link.stop(disable);
     if (agent.hangarRelay === relay) delete agent.hangarRelay;

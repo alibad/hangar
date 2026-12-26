@@ -7,7 +7,8 @@ import QRCode from "qrcode";
 type Status = {
   configured: boolean; ready: boolean; origin: string; phoneUrl?: string; temporary?: boolean; starting?: boolean;
   funnel?: boolean; auth?: string; issue?: string; autoStart?: boolean;
-  devices?: { id: string; created: number; code: string; notifications?: boolean; accepted?: number; issue?: boolean }[];
+  signIn?: { emails: string[] } | null;
+  devices?: { id: string; created: number; code: string; name?: string; email?: string; notifications?: boolean; accepted?: number; issue?: boolean }[];
   request?: { ref: string; code: string };
   offer?: { id: string; url?: string; until: number };
 };
@@ -60,13 +61,13 @@ export default function PairPhone() {
     <button type="button" className={primary ? "hp-main" : ""} disabled={busy}
       onClick={() => void send(action, id)}>{label}</button>;
   return <section className="hp" aria-label="Pair a browser">
-    <h2><QrCode size={18} /> Safari pairing</h2>
+    <h2><QrCode size={18} />Link a phone</h2>
     <div className="hm-panel">
       {error && <p role="alert" className="hm-warn">{error}</p>}
       {!state ? <p>Checking relay…</p> : !state.configured ? <>
         <strong>Pair once in Safari</strong>
         <p>Keep the same address after a restart. Tailscale Funnel runs on this computer. Your phone only needs Safari.</p>
-        <p>The pairing page is public. Only approved browsers can see activity or request handoffs. Hangar restores the link at login until you stop it.</p>
+        <p>The pairing page is public. Only approved phones can use Hangar. Hangar restores the link at login until you stop it.</p>
         <p>Funnel publishes the computer’s DNS name in a certificate. Review who can use Funnel when Tailscale asks you to enable it.</p>
         {button("Start stable link", "funnel", undefined, true)}
         <details className="hm-credit">
@@ -84,17 +85,18 @@ export default function PairPhone() {
         {state.ready && <p className="hm-address">{state.phoneUrl || state.origin + "/mobile"}</p>}
         {state.phoneUrl?.endsWith("/go") && <p>Save this address for later. The QR code is only for pairing a new browser or Home Screen app.</p>}
         {state.funnel && state.autoStart && <p>Resumes at login. For iPhone alerts, add Hangar to your Home Screen and pair from the icon. Keep this Mac awake for alerts.</p>}
+        {state.signIn && <p className="hm-on">Google sign-in is on for {state.signIn.emails.join(", ")}. Open the address on your phone and continue with Google. No code needed.</p>}
         {state.temporary && <p>Quick Tunnel · No time limit. A new tunnel or Mac restart requires a new scan.</p>}
         {request && offer ? <div aria-live="polite">
           <b>Does your phone show this code?</b>
           <strong className="hp-code">{request.code}</strong>
-          <p>Approve only a matching code on your phone. It can see activity, product reports and marketing, and approve Claude handoffs that can edit files.</p>
+          <p>Approve only a matching code on your phone. It can see your projects, start agents that edit files, push code, and start or stop services.</p>
           {state.ready && button("Approve phone", "approve", request.ref, true)}
           {button("Decline", "cancel", offer.id)}
         </div> : offer ? <>
           {qr && state.ready && <img className="hp-qr" alt="Pairing QR code for your iPhone camera" width={228} height={228} src={qr}/>}
           <p>Scan in Camera → Safari → Copy setup code. Use Share → Add to Home Screen. Open Hangar from its icon and paste the code. Keep it private.</p>
-          <p>Expires at {new Date(offer.until).toLocaleTimeString()}. After approval, use Connect → Enable notifications on your phone.</p>
+          <p>Expires at {new Date(offer.until).toLocaleTimeString()}. After approval, turn on alerts under Mac on your phone.</p>
           {button("Cancel pairing", "cancel", offer.id)}
         </> : <>
           {state.ready && <p>For a new browser, scan a one-time code and compare six digits before approving.</p>}
@@ -104,9 +106,9 @@ export default function PairPhone() {
         {state.funnel && button(state.autoStart ? "Stop relay and turn off auto-start" : "Cancel setup", "stop")}
       </>}
     </div>
-    {!!state?.devices?.length && <><h2><ShieldCheck size={17}/>Paired browsers</h2>
+    {!!state?.devices?.length && <><h2><ShieldCheck size={17}/>Linked phones</h2>
       {state.devices.map(d => <div className="hm-panel" key={d.id}>
-        <strong className="hm-agent"><Smartphone size={17}/>Browser · {d.code}</strong>
+        <strong className="hm-agent"><Smartphone size={17}/>{d.name ?? "Browser"} · {d.email ?? d.code}</strong>
         <p>Added {new Date(d.created).toLocaleString()}</p>
         <p className={d.issue ? "hm-warn" : d.notifications ? "hm-on" : ""}>{d.issue ? "Notifications need attention" : d.notifications ? "Notifications on" : "Notifications off"}
           {d.accepted && <> · Last accepted by push service {new Date(d.accepted).toLocaleString()}</>}</p>

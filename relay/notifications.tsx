@@ -81,14 +81,14 @@ export function Notifications({ call }: { call: Service }) {
   }
 
   return <section className="hp" aria-label="Notifications">
-    <h2><Bell size={17}/>Notifications</h2>
+    <h2><Bell size={17}/>Alerts</h2>
     <div className="hm-panel">
-      {safariTab ? <p>For iPhone alerts, scan a new QR code on your Mac. Copy the setup code in Safari and pair inside the Home Screen app.</p>
+      {safariTab ? <p>iPhone alerts work in the installed app. Add Hangar to your Home Screen first.</p>
         : !supported ? <p>Web Push is unavailable here. On iPhone, use iOS 16.4 or later and open Hangar from its Home Screen icon.</p>
         : <>
           <strong className={enabled ? "hm-on" : ""}>{!s ? failed ? "Unavailable" : "Checking…" : enabled ? "On for this device" : "Off for this device"}</strong>
           <p>Claude limits, handoffs for review, requests for input, completed or failed jobs, and one daily reminder when Reels need your review. Project names and prompts stay off the Lock Screen.</p>
-          {denied && <p className="hm-warn">Allow Hangar in Settings → Notifications, then reopen Connect.</p>}
+          {denied && <p className="hm-warn">Allow Hangar in Settings → Notifications, then come back here.</p>}
           {s?.issue && <p className="hm-warn">The last push failed. Try a test.</p>}
           {note && <p role="status" className={failed ? "hm-warn" : ""}>{note}</p>}
           {failed && <button disabled={busy} onClick={() => { say(""); attempt(i => i + 1); }}>Check again</button>}

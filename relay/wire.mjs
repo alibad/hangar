@@ -29,6 +29,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
 
 export const maxFrame = 1024 * 1024;
+/** Largest message from a phone the host has recognised. Room for a slice of a picture or a long chat. */
+export const trustedFrame = 384 * 1024;
+/** Bumped when the phone page needs something an older Hangar cannot do. */
+export const linkVersion = 2;
 export const keyPattern = /^[A-Za-z0-9_-]{43}$/;
 export function frameOver(message, limit) {
   if (typeof message !== "string") return message.byteLength > limit;
@@ -81,10 +85,15 @@ export function newPhone(fragment) {
   return { id: b64url(phone.publicKey), key: b64url(key), offer, code: String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0") };
 }
 
+/** What a Google sign-in is bound to: only the phone holding this key can use the resulting token. */
+export async function signInNonce(id) {
+  return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hangar-link:" + id))));
+}
+
 export function packet(phone, challenge, op, body, at = Date.now()) {
   const request = randomId();
   const data = seal({ v: 1, dir: "request", challenge, request, at, op, body, id: phone.id }, fromB64(phone.key));
-  return { request, frame: JSON.stringify({ id: phone.id, pair: op === "pair", data }) };
+  return { request, frame: JSON.stringify({ id: phone.id, pair: op === "pair", ...(op === "signin" ? { signin: true } : {}), data }) };
 }
 
 export function answer(phone, challenge, data) {

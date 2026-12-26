@@ -134,5 +134,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|go(?:$|[.]html$|[.]webmanifest$|-worker[.]js$|/app[.](?:js|css)$|/licenses[.]txt$)).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|go(?:$|[.]html$|[.]webmanifest$|-worker[.]js$|/app[.](?:js|css)$|/licenses[.]txt$|/link$)).*)"],
 };
