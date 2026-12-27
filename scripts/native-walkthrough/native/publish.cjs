@@ -10,7 +10,8 @@ const fs = require("fs"),
   crypto = require("crypto"),
   cp = require("child_process"),
   { guide, code } = require("./package.cjs"),
-  { spec } = require("./launch.cjs");
+  { spec } = require("./launch.cjs"),
+  { folder } = require("./copy.cjs");
 
 const vars = path.resolve(__dirname, "../../../var"),
   // A Vercel project that holds nothing but this store's connection.
@@ -32,6 +33,7 @@ const types = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".css": "text/css; charset=utf-8",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
@@ -50,16 +52,24 @@ const seconds = (stamp) =>
 // The guided copy an app can serve itself: static builds only. Apps whose tour
 // needs a local server or emulator keep opening on the computer that runs it.
 function appCopy(id) {
-  const dir = spec(id).static;
+  const { copy, omit = [], static: built } = spec(id),
+    dir = copy ? folder(id) : built;
   if (!dir) return null;
+  if (!fs.existsSync(dir)) throw Error(id + ": run copy.cjs " + id + " first");
   const files = new Map();
   for (const name of fs.readdirSync(dir, { recursive: true })) {
     const file = path.join(dir, name);
     if (!fs.statSync(file).isFile()) continue;
-    // Debug symbols, and a worker that would cache an admin-only page.
+    if (omit.some((o) => name === o || name.startsWith(o + "/"))) continue;
+    // Debug symbols, and a worker that has nothing to do here.
     if (/\.symbols$|(^|\/)flutter_service_worker\.js$|(^|\/)\./.test(name))
       continue;
     files.set(name.split(path.sep).join("/"), fs.readFileSync(file));
+  }
+  if (copy) {
+    // Its pages already carry the guide and the address they are served from.
+    files.set("hq-tour.js", Buffer.from(code(id)));
+    return files;
   }
   const page = files.get("index.html")?.toString();
   if (!page) throw Error(id + ": no index.html in " + dir);
@@ -70,7 +80,11 @@ function appCopy(id) {
   const hosted = page
     .replace(/<script>(?:(?!<\/script>)[\s\S])*hq-tour\.js[\s\S]*?<\/script>/, "")
     .replace(/<link rel="manifest"[^>]*>/, "")
-    .replace(/<base href="[^"]*">/, '<base href="{{files}}/live/">')
+    .replace(
+      /<base href="[^"]*">/,
+      // Without workers, no app can keep an admin-only page on the computer.
+      '<base href="{{files}}/live/"><script>delete Navigator.prototype.serviceWorker</script>',
+    )
     .replace("</body>", start + "</body>");
   if (!hosted.includes('<base href="{{files}}') || !hosted.includes(start))
     throw Error(id + ": index.html needs a <base> and a </body>");
@@ -127,13 +141,19 @@ function collect(id) {
         starts: cues.map((c) => c[0]),
       };
     }
-    // The overview shows its last chapter, so it does not look like the first role's tour.
-    const poster = "poster-" + tour.scenes.at(n ? 0 : -1) + ".jpg";
+    const labels = tour.scenes.map((i) => pair(data.scenes[i].label));
+    // The overview shows its drawn opening, or else its last chapter, so it does not look
+    // like the first role's tour.
+    const poster =
+      "poster-" + (!n && data.opening ? "opening" : tour.scenes.at(n ? 0 : -1)) + ".jpg";
     return {
       tour: n,
       role: tour.role,
       title: tour.title,
-      chapters: tour.scenes.map((i) => pair(data.scenes[i].label)),
+      chapters:
+        n || !data.opening
+          ? labels
+          : [pair(data.opening.label), ...labels, pair(data.closing.label)],
       poster: add(poster) ? poster : null,
       films,
     };
@@ -160,6 +180,48 @@ function collect(id) {
       // Where the tour starts in the app itself, for an app that loads the player from its admin.
       inApp: inApp ? data.scenes[0].path : null,
       tours,
+    },
+  };
+}
+
+// The same get and put as the Vercel store, for an app that keeps its films in its
+// own Firebase bucket. Borrows a short-lived token from the gcloud login. The bucket's
+// rules decide who reads: no public address and no download token is made.
+let token;
+function bucket(name) {
+  token ||= cp.execFileSync("gcloud", ["auth", "print-access-token"], { encoding: "utf8" }).trim();
+  const api = "https://storage.googleapis.com/",
+    objects = "storage/v1/b/" + name + "/o",
+    call = async (url, options = {}) => {
+      const r = await fetch(api + url, {
+        ...options,
+        headers: { ...options.headers, authorization: "Bearer " + token },
+      });
+      if (!r.ok && r.status !== 404)
+        throw Error(name + ": " + r.status + " " + (await r.text()).slice(0, 300));
+      return r;
+    };
+  return {
+    async get(file) {
+      const r = await call(objects + "/" + encodeURIComponent("walkthroughs/" + file) + "?alt=media");
+      return r.ok ? { stream: r.body } : null;
+    },
+    async put(file, body, { contentType }) {
+      const edge = "hangar-" + crypto.randomUUID(),
+        about = { name: "walkthroughs/" + file, contentType, cacheControl: "private, max-age=0" },
+        r = await call("upload/" + objects + "?uploadType=multipart", {
+          method: "POST",
+          headers: { "content-type": "multipart/related; boundary=" + edge },
+          body: Buffer.concat([
+            Buffer.from(
+              `--${edge}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${JSON.stringify(about)}\r\n` +
+                `--${edge}\r\ncontent-type: ${contentType}\r\n\r\n`,
+            ),
+            Buffer.from(body),
+            Buffer.from(`\r\n--${edge}--\r\n`),
+          ]),
+        });
+      if (!r.ok) throw Error(name + ": no such bucket");
     },
   };
 }
@@ -211,7 +273,8 @@ if (require.main === module) {
     console.error("usage: node publish.cjs [--dry-run] <id> [<id> ...]");
     process.exit(2);
   }
-  if (!process.env.BLOB_STORE_ID || !process.env.VERCEL_OIDC_TOKEN) {
+  const vercel = ids.some((id) => !spec(id).firebase);
+  if (vercel && (!process.env.BLOB_STORE_ID || !process.env.VERCEL_OIDC_TOKEN)) {
     // Borrow a short-lived credential for the store from the Vercel login. Nothing is saved.
     const child = cp.spawnSync(
       "vercel",
@@ -221,8 +284,11 @@ if (require.main === module) {
     process.exit(child.status ?? 1);
   }
   (async () => {
-    const blob = require(path.join(store, "node_modules/@vercel/blob"));
-    for (const id of ids) await publish(id, blob);
+    const blob = vercel && require(path.join(store, "node_modules/@vercel/blob"));
+    for (const id of ids) {
+      const { firebase } = spec(id);
+      await publish(id, firebase ? bucket(firebase) : blob);
+    }
   })().catch((e) => {
     console.error(e.message);
     process.exit(1);

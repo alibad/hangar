@@ -53,7 +53,10 @@ def speak(key, phrase, lang):
 while True:
     for f in sorted(Path("guides").glob("*.json")):
         try:
-            scenes = json.loads(f.read_text())["scenes"]
+            data = json.loads(f.read_text())
+            scenes = data["scenes"] + [
+                data[p] for p in ("opening", "closing") if p in data
+            ]
             for i, l in enumerate(["en", "ar"]):
                 for scene in scenes:
                     speak(f.stem, scene["say"].split("|")[i], l)

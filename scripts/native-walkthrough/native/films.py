@@ -140,7 +140,16 @@ def render(src):
         ):
             out = d / f"tour-{role}-{lang}.mp4"
             vtt = out.with_suffix(".vtt")
+            says = [g["scenes"][i]["say"] for i in idx]
             files = [d / f"scene-{i}-{lang}.mp4" for i in idx]
+            # An overview can open and close with a drawn scene: see opening.cjs.
+            if role == 0 and "opening" in g:
+                ends = [(p, d / f"{p}-{lang}.mp4") for p in ("opening", "closing")]
+                if not all(f.exists() for _, f in ends):
+                    print(id, "needs opening.cjs", lang, flush=True)
+                    continue
+                files = [ends[0][1], *files, ends[1][1]]
+                says = [g["opening"]["say"], *says, g["closing"]["say"]]
             if (
                 out.exists()
                 and vtt.exists()
@@ -165,14 +174,14 @@ def render(src):
             )
             mark = 0
             cc = "WEBVTT\n\n"
-            for i, f in zip(idx, files):
+            for say, f in zip(says, files):
                 end = mark + duration(f)
                 cc += (
                     tc(mark)
                     + " --> "
                     + tc(end - 0.25)
                     + "\n"
-                    + g["scenes"][i]["say"].split("|")[no]
+                    + say.split("|")[no]
                     + "\n\n"
                 )
                 mark = end
