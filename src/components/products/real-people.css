@@ -8,16 +8,14 @@
 .rp-card header b { font-size: 17px; }
 .rp-card small, .rp-card dd, .rp-card details p { color: var(--workspace-muted); font-size: 12.5px; }
 .rp-card p { margin: 0; font-size: 13.5px; }
-.rp-card ol, .rp-card ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.rp-card ol li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rp-card ol, .rp-card ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rp-card ol button { width: calc(100% + 20px); margin: 0 -10px; padding: 8px 10px; border-radius: 12px; text-align: left; cursor: pointer; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .rp-card ol strong { font-size: 19px; }
-.rp-card ol li > div { grid-column: 1 / -1; height: 18px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--workspace-muted) 16%, transparent); }
+.rp-card .rp-track { display: block; grid-column: 1 / -1; height: 18px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--workspace-muted) 16%, transparent); }
 .rp-card ol i { display: block; height: 100%; border-radius: 6px; background: var(--hangar-primary); }
-.rp-card ol li > small { grid-column: 1 / -1; }
+.rp-card ol button > small { grid-column: 1 / -1; }
 .rp-card .rp-sources { display: flex; flex-wrap: wrap; gap: 8px; }
-.rp-sources li { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px solid var(--workspace-line); border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.rp-sources b { text-transform: capitalize; }
-.rp-features b { text-transform: none; }
+.rp-sources button { cursor: pointer; display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px solid var(--workspace-line); border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .rp-card summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .rp-card dl { display: grid; gap: 8px; margin: 10px 0; }
 .rp-card dt { font-size: 13px; font-weight: 600; }
@@ -25,3 +23,8 @@
 .rp-problem { display: flex; align-items: flex-start; gap: 8px; }
 .rp-problem svg { flex: none; margin-top: 2px; }
 .rp-empty { margin: 0; color: var(--workspace-muted); font-size: 14px; }
+.rp-card h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--workspace-muted); }
+.rp-card ol strong { display: inline-flex; align-items: center; gap: 4px; }
+.rp-card ol strong svg { color: var(--workspace-muted); }
+.rp-card ol button:hover { background: color-mix(in oklab, var(--workspace-ink) 6%, transparent); }
+.rp-sources button:hover { border-color: var(--hangar-primary); }

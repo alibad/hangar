@@ -1,0 +1,8 @@
+/* Hangar's colors for the shared menu and details panel (kits/admin). */
+:root {
+  --adm-page: var(--workspace-canvas); --adm-panel: var(--workspace-panel); --adm-ink: var(--workspace-ink); --adm-muted: var(--workspace-muted);
+  --adm-line: var(--workspace-line); --adm-accent: var(--hangar-primary); --adm-top: 60px; --adm-width: 224px;
+}
+/* The header carries the one search on a computer. */
+.adm-menu .adm-search-button { display: none; }
+.adm-menu .adm-menu-list { margin-top: 0; }

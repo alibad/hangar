@@ -1,5 +1,6 @@
 "use client";
 
+import MemoryReading from "@/components/memory-reading";
 import { ToolPageHeader } from "./tool-page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,7 +27,7 @@ import {
   WarningCircle,
   Waveform,
 } from "@phosphor-icons/react";
-import type { ConsoleTab } from "@/components/command-palette";
+import type { ConsoleTab } from "@/lib/labs";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 import { isAdopted, isOnDemand, isReady } from "@/lib/service-state";
 import { getHost, getWorkstreamOverrides, declaredMemoryGb, type WorkstreamKind } from "@/lib/host";
@@ -645,11 +646,11 @@ export default function HomeCockpit({
             </div>
             <div className="flex items-center justify-between gap-4 py-1.5">
               <dt className="text-gray-500">Predicted VRAM</dt>
-              <dd className="tabular-nums text-gray-300"><span className="font-semibold text-orange-300">{predictedVram.toFixed(1)} GB</span> / {vramTotal.toFixed(1)}</dd>
+              <dd><MemoryReading kind="vram" gpu={gpu} unified={gpu?.memory_model === "unified"} need={{ model: selected.model, gb: addedVram, reserve: vramSafety }} className="tabular-nums text-gray-300"><span className="font-semibold text-orange-300">{predictedVram.toFixed(1)} GB</span> / {vramTotal.toFixed(1)}</MemoryReading></dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-1.5">
               <dt className="text-gray-500">Predicted RAM</dt>
-              <dd className="tabular-nums text-gray-300"><span className="font-semibold text-orange-300">{predictedRam.toFixed(1)} GB</span> / {ramTotal.toFixed(1)}</dd>
+              <dd><MemoryReading kind="ram" gpu={gpu} need={{ model: selected.model, gb: addedRam, reserve: ramSafety }} className="tabular-nums text-gray-300"><span className="font-semibold text-orange-300">{predictedRam.toFixed(1)} GB</span> / {ramTotal.toFixed(1)}</MemoryReading></dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-1.5">
               <dt className="text-gray-500">Model to load</dt>

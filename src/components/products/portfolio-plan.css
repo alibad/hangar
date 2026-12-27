@@ -3,9 +3,9 @@
 .pp-hero h3{font-size:clamp(25px,4vw,38px);line-height:1.07;margin:0 0 8px;letter-spacing:-.035em}
 .pp-hero p,.pp-section-head p,.pp-empty{color:var(--muted-foreground);font-size:13px;margin:0;line-height:1.5}
 .pp-counts{display:flex;gap:12px;margin:0;flex-wrap:wrap}
-.pp-counts div{display:flex;flex-direction:column-reverse;gap:5px;min-width:95px;padding:7px 8px}
-.pp-counts dt,.pp-facts dt{color:var(--muted-foreground);font-size:11px;font-weight:650}
-.pp-counts dd{font-size:27px;font-weight:725;margin:0;line-height:1;font-variant-numeric:tabular-nums}
+.pp-counts button{text-align:left;border-radius:10px;cursor:pointer;display:flex;flex-direction:column-reverse;gap:5px;min-width:95px;padding:7px 8px}
+.pp-counts span,.pp-facts dt{color:var(--muted-foreground);font-size:11px;font-weight:650}
+.pp-counts b{font-size:27px;font-weight:725;margin:0;line-height:1;font-variant-numeric:tabular-nums}
 .pp-section-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .pp-section-head h4{display:flex;align-items:center;gap:8px;font-size:16px;margin:0}
 .pp-section-head h4 svg{color:var(--hangar-primary)}
@@ -42,4 +42,5 @@
 .pp-projects p{margin:5px 0 0;color:var(--muted-foreground);font-size:12px}
 .pp-projects button{flex-shrink:0}
 @media(max-width:1080px){.pp-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){.pp-hero,.pp-top-grid{grid-template-columns:1fr}.pp-hero{gap:9px;padding:15px}.pp-counts{gap:6px}.pp-counts div{flex:1;min-width:0}.pp-counts dt{font-size:10px}.pp-list-head h4{flex-basis:100%}.pp-search{max-width:none;flex:1}.pp-state{white-space:normal}.pp-app h5{font-size:14px}.pp-projects li{align-items:start}}
+@media(max-width:680px){.pp-hero,.pp-top-grid{grid-template-columns:1fr}.pp-hero{gap:9px;padding:15px}.pp-counts{gap:6px}.pp-counts button{flex:1;min-width:0}.pp-counts span{font-size:10px}.pp-list-head h4{flex-basis:100%}.pp-search{max-width:none;flex:1}.pp-state{white-space:normal}.pp-app h5{font-size:14px}.pp-projects li{align-items:start}}
+.pp-counts button:hover:not(:disabled){box-shadow:inset 0 0 0 1.5px var(--hangar-primary)}

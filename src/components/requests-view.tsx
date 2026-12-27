@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Pulse } from "@phosphor-icons/react";
 import { ToolPageHeader } from "./tool-page";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
+import { Facts, Rows, Section, useDetails, type Row } from "../../kits/admin/admin-kit";
 import { keyTrafficEvents, trafficIdentity } from "@/lib/traffic-identity";
 
 type Ev = {
@@ -126,25 +127,25 @@ function Elapsed({ since }: { since: number | null }) {
   return <span className="text-sky-400">{((now - since) / 1000).toFixed(0)}s</span>;
 }
 
-function DiagnosticStat({ label, value, hint, tone = "neutral" }: { label: string; value: string; hint: string; tone?: "neutral" | "good" | "warn" | "bad" }) {
+function DiagnosticStat({ label, value, hint, tone = "neutral", onOpen }: { label: string; value: string; hint: string; tone?: "neutral" | "good" | "warn" | "bad"; onOpen: () => void }) {
   const valueTone = tone === "bad" ? "text-red-300" : tone === "warn" ? "text-amber-300" : tone === "good" ? "text-emerald-300" : "text-gray-100";
   return (
-    <div className="tool-panel rounded-xl border border-gray-800 bg-gray-900 p-3">
+    <button type="button" onClick={onOpen} aria-label={`${label}: ${value}, open details`} className="stat-open tool-panel rounded-xl border border-gray-800 bg-gray-900 p-3 text-left">
       <span className="block text-[9px] font-semibold uppercase tracking-wider text-gray-600">{label}</span>
       <span className={`mt-1 block text-xl font-semibold tabular-nums ${valueTone}`}>{value}</span>
       <span className="mt-0.5 block text-[10px] text-gray-500">{hint}</span>
-    </div>
+    </button>
   );
 }
 
-function Breakdown({ label, rows }: { label: string; rows: Array<[string, number]> }) {
+function Breakdown({ label, rows, onOpen }: { label: string; rows: Array<[string, number]>; onOpen: (name: string) => void }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="text-[9px] font-semibold uppercase tracking-wider text-gray-600">{label}</span>
       {rows.length ? rows.map(([name, count]) => (
-        <span key={name} className={`max-w-48 truncate rounded-full border px-2 py-1 text-[10px] ${name === "unknown" ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-gray-800 bg-gray-900 text-gray-400"}`} title={name}>
+        <button type="button" key={name} onClick={() => onOpen(name)} aria-label={`${name}: ${count} requests, open details`} className={`stat-open max-w-48 truncate rounded-full border px-2 py-1 text-[10px] ${name === "unknown" ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-gray-800 bg-gray-900 text-gray-400"}`} title={name}>
           {name} <span className="tabular-nums text-gray-600">×{count}</span>
-        </span>
+        </button>
       )) : <span className="text-[10px] text-gray-600">No data</span>}
     </div>
   );
@@ -370,6 +371,75 @@ export default function RequestsView() {
     return { rows, total };
   }, [events]);
 
+  const { open, leave } = useDetails();
+  const money = (usd: number) => `$${usd < 0.01 ? usd.toFixed(5) : usd.toFixed(3)}`;
+  const costOf = (event: Ev) => Math.max(0, event.costUsd ?? 0);
+  const period = timeRange === "all" ? "in the retained feed" : `in the last ${timeRange}`;
+  const callRow = (event: Ev, value?: string): Row => ({
+    key: eventKey(event), label: `${event.method} ${event.path}`, sub: [event.model || event.target || event.service, event.caller, fmtTime(event.ts)].filter(Boolean).join(", "),
+    value: value ?? (event.pending ? "Running" : String(event.status ?? "–")), note: fmtMs(event.ms), onOpen: () => leave(() => openDetail(event)),
+  });
+  const newest = (list: Ev[]) => list.toSorted((a, b) => (b.ts ?? 0) - (a.ts ?? 0)).map((event) => callRow(event));
+  /** The calls grouped by one label, each group opening its own calls. */
+  const grouped = (list: Ev[], label: (event: Ev) => string, kicker: string): Row[] => {
+    const rows = topGroups(list, label, Infinity);
+    return rows.map(([name, count]) => ({ key: name, label: name, value: count.toLocaleString(), part: count / rows[0][1], onOpen: () => openCalls(kicker, name, list.filter((event) => label(event) === name)) }));
+  };
+  const byCaller = (event: Ev) => event.caller || "unknown", byModel = (event: Ev) => event.model || "unknown", byService = (event: Ev) => event.target || event.service;
+  function openCalls(kicker: string, title: string, list: Ev[], sub = `requests ${period}`) {
+    const done = list.filter((event) => !event.pending && event.status != null);
+    const failed = done.filter((event) => (event.status ?? 0) >= 400);
+    const times = done.flatMap((event) => event.ms == null ? [] : [event.ms]);
+    open({ kicker, title, value: list.length.toLocaleString(), sub, body: <>
+      <Facts facts={[
+        { label: "Failed", value: failed.length, onOpen: failed.length ? () => openFailures(failed) : undefined },
+        { label: "Typical time", value: fmtMs(percentile(times, 0.5)), onOpen: times.length ? () => openLatency(done) : undefined },
+        { label: "Spend", value: money(list.reduce((sum, event) => sum + costOf(event), 0)), onOpen: list.some((event) => costOf(event) > 0) ? () => openSpend(list) : undefined },
+      ]} />
+      <Section title="Calls, newest first"><Rows rows={newest(list)} empty="No calls." /></Section>
+    </> });
+  }
+  function openRequests() {
+    open({ kicker: "Requests", title: "All requests", value: filtered.length.toLocaleString(), sub: `${period}, with the filters now on the page`, body: <>
+      <Section title="By service"><Rows rows={grouped(filtered, byService, "Service")} limit={8} /></Section>
+      <Section title="By caller"><Rows rows={grouped(filtered, byCaller, "Caller")} limit={8} /></Section>
+      <Section title="By model"><Rows rows={grouped(filtered.filter((event) => event.model), byModel, "Model")} limit={8} empty="No model calls." /></Section>
+      <Section title="Newest"><Rows rows={newest(filtered)} limit={15} /></Section>
+    </> });
+  }
+  function openFailures(list: Ev[]) {
+    const failed = list.filter((event) => !event.pending && (event.status ?? 0) >= 400);
+    open({ kicker: "Requests", title: "Failed", value: failed.length.toLocaleString(), sub: `answered with an error ${period}`, body: <>
+      <Section title="By status"><Rows rows={grouped(failed, (event) => String(event.status), "Status")} empty="Nothing failed." /></Section>
+      <Section title="By service"><Rows rows={grouped(failed, byService, "Failed on")} empty="Nothing failed." /></Section>
+      <Section title="Newest"><Rows rows={newest(failed)} empty="Nothing failed." /></Section>
+    </> });
+  }
+  function openLatency(list: Ev[]) {
+    const timed = list.filter((event) => !event.pending && event.status != null && event.ms != null).toSorted((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
+    const times = timed.map((event) => event.ms ?? 0);
+    const services = topGroups(timed, byService, Infinity).map(([name, count]) => ({ name, count, calls: timed.filter((event) => byService(event) === name) }))
+      .map((group) => ({ ...group, p50: percentile(group.calls.map((event) => event.ms ?? 0), 0.5) ?? 0 })).toSorted((a, b) => b.p50 - a.p50);
+    open({ kicker: "Requests", title: "Time per call", value: fmtMs(percentile(times, 0.5)), sub: `half of the calls ${period} were faster than this`, body: <>
+      <Facts facts={[{ label: "Slowest 5% start at", value: fmtMs(percentile(times, 0.95)) }, { label: "Slowest", value: fmtMs(times[0] ?? null), onOpen: timed[0] ? () => leave(() => openDetail(timed[0])) : undefined }]} />
+      <Section title="Typical time by service"><Rows empty="No finished calls." rows={services.map((group) => ({ key: group.name, label: group.name, value: fmtMs(group.p50), note: `${group.count} calls`, part: group.p50 / (services[0].p50 || 1), onOpen: () => openCalls("Service", group.name, group.calls) }))} /></Section>
+      <Section title="Slowest calls"><Rows rows={timed.map((event) => ({ ...callRow(event, fmtMs(event.ms)), note: String(event.status) }))} limit={15} empty="No finished calls." /></Section>
+    </> });
+  }
+  function openSpend(list: Ev[]) {
+    const paid = list.filter((event) => costOf(event) > 0).toSorted((a, b) => costOf(b) - costOf(a));
+    const total = paid.reduce((sum, event) => sum + costOf(event), 0);
+    const split = (label: (event: Ev) => string, kicker: string): Row[] => {
+      const groups = topGroups(paid, label, Infinity).map(([name]) => { const calls = paid.filter((event) => label(event) === name); return { name, calls, cost: calls.reduce((sum, event) => sum + costOf(event), 0) }; }).toSorted((a, b) => b.cost - a.cost);
+      return groups.map((group) => ({ key: group.name, label: group.name, value: money(group.cost), note: `${group.calls.length} calls`, part: group.cost / groups[0].cost, onOpen: () => openCalls(kicker, group.name, group.calls, `paid requests ${period}`) }));
+    };
+    open({ kicker: "Requests", title: "Spend", value: money(total), sub: `on ${paid.length.toLocaleString()} paid calls; local models cost nothing`, body: <>
+      <Section title="By model"><Rows rows={split(byModel, "Model")} empty="Nothing was spent." /></Section>
+      <Section title="By caller"><Rows rows={split(byCaller, "Caller")} empty="Nothing was spent." /></Section>
+      <Section title="Most expensive calls"><Rows rows={paid.map((event) => callRow(event, money(costOf(event))))} limit={15} empty="Nothing was spent." /></Section>
+    </> });
+  }
+
   return (
     <div className="tool-page requests-page space-y-4">
       <ToolPageHeader
@@ -380,17 +450,17 @@ export default function RequestsView() {
         meta={<span className={`tool-page-chip ${live ? "is-ready" : ""}`}>{live ? "Live feed" : "Paused"}</span>}
       />
       <section className="grid grid-cols-2 gap-2 lg:grid-cols-5" aria-label={`Request health for ${timeRange}`}>
-        <DiagnosticStat label="Requests" value={String(filtered.length)} hint={timeRange === "all" ? "entire retained feed" : `last ${timeRange}`} />
-        <DiagnosticStat label="Failure rate" value={`${diagnostics.failureRate.toFixed(1)}%`} hint={`${diagnostics.failures} failed`} tone={diagnostics.failures ? "bad" : "good"} />
-        <DiagnosticStat label="p50 latency" value={fmtMs(diagnostics.p50)} hint="typical completed call" />
-        <DiagnosticStat label="p95 latency" value={fmtMs(diagnostics.p95)} hint="slow-call threshold" tone={(diagnostics.p95 ?? 0) > 10_000 ? "warn" : "neutral"} />
-        <DiagnosticStat label="Spend" value={`$${diagnostics.totalCost < 0.01 ? diagnostics.totalCost.toFixed(5) : diagnostics.totalCost.toFixed(3)}`} hint={diagnostics.unattributed ? `${diagnostics.unattributed} missing caller` : "all spend attributed"} tone={diagnostics.unattributed ? "warn" : "neutral"} />
+        <DiagnosticStat label="Requests" value={String(filtered.length)} hint={timeRange === "all" ? "entire retained feed" : `last ${timeRange}`} onOpen={openRequests} />
+        <DiagnosticStat label="Failure rate" value={`${diagnostics.failureRate.toFixed(1)}%`} hint={`${diagnostics.failures} failed`} tone={diagnostics.failures ? "bad" : "good"} onOpen={() => openFailures(filtered)} />
+        <DiagnosticStat label="p50 latency" value={fmtMs(diagnostics.p50)} hint="typical completed call" onOpen={() => openLatency(filtered)} />
+        <DiagnosticStat label="p95 latency" value={fmtMs(diagnostics.p95)} hint="slow-call threshold" tone={(diagnostics.p95 ?? 0) > 10_000 ? "warn" : "neutral"} onOpen={() => openLatency(filtered)} />
+        <DiagnosticStat label="Spend" value={`$${diagnostics.totalCost < 0.01 ? diagnostics.totalCost.toFixed(5) : diagnostics.totalCost.toFixed(3)}`} hint={diagnostics.unattributed ? `${diagnostics.unattributed} missing caller` : "all spend attributed"} tone={diagnostics.unattributed ? "warn" : "neutral"} onOpen={() => openSpend(filtered)} />
       </section>
 
       <section className="tool-panel flex flex-col gap-2 rounded-xl border border-gray-800 bg-gray-950/45 px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between" aria-label="Request breakdowns">
-        <Breakdown label="Callers" rows={diagnostics.callers} />
-        <Breakdown label="Models" rows={diagnostics.models} />
-        <Breakdown label="Services" rows={diagnostics.services} />
+        <Breakdown label="Callers" rows={diagnostics.callers} onOpen={(name) => openCalls("Caller", name, filtered.filter((event) => byCaller(event) === name))} />
+        <Breakdown label="Models" rows={diagnostics.models} onOpen={(name) => openCalls("Model", name, filtered.filter((event) => event.model && byModel(event) === name))} />
+        <Breakdown label="Services" rows={diagnostics.services} onOpen={(name) => openCalls("Service", name, filtered.filter((event) => byService(event) === name))} />
       </section>
       {diagnostics.slowest.length > 0 && (
         <section className="tool-panel rounded-xl border border-gray-800 bg-gray-950/45 px-3 py-2.5" aria-labelledby="slowest-requests-title">
@@ -430,15 +500,15 @@ export default function RequestsView() {
           <div className="flex items-center gap-3 flex-wrap mt-3 pt-2 border-t border-gray-800">
             <span className="text-[10px] text-gray-600 uppercase tracking-wide">Spend</span>
             {spend.rows.map((r) => (
-              <span key={r.model} className="text-[11px] text-gray-400 tabular-nums">
+              <button type="button" key={r.model} onClick={() => openCalls("Model", r.model, events.filter((event) => event.model === r.model && costOf(event) > 0), "paid requests in the whole feed")} className="stat-open text-[11px] text-gray-400 tabular-nums">
                 <span className="text-violet-300">{r.model}</span>{" "}
                 <span className="text-amber-400/80">${r.cost < 0.01 ? r.cost.toFixed(5) : r.cost.toFixed(3)}</span>{" "}
                 <span className="text-gray-600">×{r.calls}</span>
-              </span>
+              </button>
             ))}
-            <span className="text-[11px] text-gray-300 tabular-nums ml-1">
+            <button type="button" onClick={() => openSpend(events)} className="stat-open text-[11px] text-gray-300 tabular-nums ml-1">
               total <span className="text-amber-400">${spend.total < 0.01 ? spend.total.toFixed(5) : spend.total.toFixed(3)}</span>
-            </span>
+            </button>
             <span className="text-[10px] text-gray-600">· in this feed window</span>
           </div>
         )}

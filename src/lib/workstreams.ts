@@ -1,4 +1,4 @@
-import { LABS, labTab, type ConsoleTab } from "./labs";
+import { LABS, labDestinations, labTab, type ConsoleTab } from "./labs";
 
 export type WorkstreamLink = { id: ConsoleTab; label: string; hint: string };
 export type WorkstreamGroup = { id: string; label: string; links: WorkstreamLink[] };
@@ -50,3 +50,27 @@ export const ENGINE_ROOM_LINKS: WorkstreamLink[] = [
 
 export const speechTab = (tab: string) => ["speech", "voices", "speech-recognition"].includes(tab);
 export const workstreamFor = (tab: string) => WORKSTREAMS.find(g => g.links.some(l => l.id === tab) || (tab === "speech" && g.id === "audio"));
+
+/** Other words people search a page by. A Lab brings its own from the registry. */
+export const KEYWORDS: Record<string, string> = {
+  world: "atlas world islands home",
+  library: "gallery media videos images pictures sounds 3d models datasets generated history prompts",
+  projects: "repos repositories code",
+  sessions: "claude codex continue resume",
+  machines: "ssh remote laptop desktop fleet",
+  "model-settings": "providers routes downloads",
+  stack: "status health gpu resources stack",
+  services: "start stop restart logs ports health infrastructure",
+  storage: "local machine disk drive files folders space duplicates cache watch move explorer",
+  llm: "chat text vllm qwen",
+  arena: "compare benchmark arabic ocr vision judge side by side",
+  voices: "speech tts voice audio chatterbox kokoro",
+  "speech-recognition": "whisper stt recognition transcription dictation microphone",
+  qwen: "local machine qwen flux klein hidream z-image creative gallery compare eval suite image lab",
+  video: "local machine wan draw things movie mp4",
+  requests: "local machine logs activity api traffic errors",
+  usage: "local machine claude codex chatgpt gpt openai tokens cost spend billing daily monthly",
+  sam3: "sam mask boxes tracking",
+  models: "local machine router providers configuration aliases",
+  ...Object.fromEntries(labDestinations().map((l) => [l.id, l.keywords])),
+};

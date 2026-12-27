@@ -17,7 +17,7 @@ const NOTE = "// Installed from Hangar's kits/real-people. Change it there and i
 /** The files a copy with these choices holds, by name. */
 export async function kitFiles({ store, view = true, js = false }) {
   if (store !== "firestore" && store !== "blob") throw new Error("Choose where visitors are kept: --store firestore or --store blob.");
-  const names = ["real-people.ts", "people-rules.ts", "people-client.ts", "people-server.ts", `people-store-${store}.ts`, ...(view && !js ? ["funnel-view.tsx"] : [])];
+  const names = ["real-people.ts", "people-rules.ts", "people-client.ts", "people-server.ts", `people-store-${store}.ts`, ...(view && !js ? ["funnel-view.tsx", "funnel-drill.tsx"] : [])];
   const files = {};
   for (const name of names) {
     let text = (await readFile(join(KIT, name), "utf8")).replaceAll("\r\n", "\n");
@@ -26,7 +26,7 @@ export async function kitFiles({ store, view = true, js = false }) {
       text = (await transform(text, { loader: "ts", format: "esm", target: "es2022" })).code
         .replace(/from "(\.\/[\w-]+)"/g, 'from "$1.js"');
     }
-    files[js ? name.replace(/\.ts$/, ".js") : name] = name.endsWith(".tsx") ? text.replace('"use client";\n', `"use client";\n${NOTE}`) : NOTE + text;
+    files[js ? name.replace(/\.ts$/, ".js") : name] = text.startsWith('"use client"') ? text.replace('"use client";\n', `"use client";\n${NOTE}`) : NOTE + text;
   }
   files["kit.json"] = JSON.stringify({ kit: "real-people", store, view: view && !js, js }, null, 2) + "\n";
   return files;

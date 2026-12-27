@@ -3,8 +3,9 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
-import { PlayCircle, RefreshCw, Server } from "lucide-react";
-import { CommandPalette, type ConsoleTab } from "@/components/command-palette";
+import { PlayCircle, RefreshCw, Search, Server } from "lucide-react";
+import type { ConsoleTab } from "@/lib/labs";
+import { SEARCH_EVENT } from "../../kits/admin/admin-kit";
 import { ThemePicker } from "@/components/theme-picker";
 import { useTheme } from "@/components/theme-provider";
 import { getHost } from "@/lib/host";
@@ -72,7 +73,12 @@ export default function ConsoleHeader({
               <PlayCircle className="h-4 w-4" aria-hidden="true" />Tours
             </a>
           )}
-          <CommandPalette active={active} onSelect={onSelect} />
+          <button type="button" onClick={() => window.dispatchEvent(new Event(SEARCH_EVENT))} aria-label="Search pages, products and projects"
+            className="console-jump flex h-11 w-11 items-center justify-center gap-2 rounded-md border border-gray-700 px-2.5 text-xs text-gray-400 transition hover:border-gray-500 hover:text-gray-100 md:h-8 md:w-auto">
+            <Search className="h-3.5 w-3.5" />
+            <span className="hidden min-[1100px]:inline">Search pages, products and projects</span>
+            <kbd className="hidden rounded border border-gray-700 bg-gray-900 px-1.5 py-0.5 font-sans text-[10px] text-gray-500 lg:inline">Ctrl K</kbd>
+          </button>
           <button type="button" onClick={onRefresh} disabled={refreshing} aria-label={refreshing ? "Refreshing console" : "Refresh console"} className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-800 text-gray-500 transition hover:border-gray-600 hover:text-gray-100 disabled:opacity-50 md:h-9 md:w-9">
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
