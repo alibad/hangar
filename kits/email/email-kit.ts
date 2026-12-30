@@ -29,7 +29,8 @@ export type Block =
   | { type: "stats"; items: { label: string; value: string | number; change?: string; up?: boolean }[]; title?: string }
   | { type: "bars"; rows: { label: string; value: number; second?: number; shown?: string }[]; title?: string; note?: string }
   | { type: "days"; rows: { label: string; sub?: string; value: number }[]; title?: string; note?: string }
-  | { type: "image"; url: string; alt: string; title?: string }
+  /** `cid` names a picture attached to the email, which shows even where Gmail hides web pictures; `url` is then where it opens. */
+  | { type: "image"; url: string; alt: string; title?: string; cid?: string }
   | { type: "code"; text: string; title?: string }
   | { type: "note"; text: string; tone?: Tone };
 export type Email = {
@@ -135,8 +136,10 @@ function blockHtml(block: Block, link: (url: string, text: string, style?: strin
       const bar = (v: number) => `<table role="presentation" align="center" width="28" cellpadding="0" cellspacing="0" border="0"><tr><td${v ? "" : ' class="p"'} height="${v ? Math.max(6, Math.round((v / max) * 72)) : 3}" bgcolor="${v ? accent : LINE}" style="background:${v ? accent : LINE};border-radius:4px 4px 0 0;font-size:0;line-height:0;height:${v ? Math.max(6, Math.round((v / max) * 72)) : 3}px">&nbsp;</td></tr></table>`;
       return head + table(`<tr>${block.rows.map((r) => `<td width="${width}%" align="center" valign="bottom"><div class="i" style="padding-bottom:4px;font-size:14px;font-weight:700;color:${INK}">${r.value || "&nbsp;"}</div>${bar(r.value)}</td>`).join("")}</tr><tr>${block.rows.map((r) => `<td class="s l" align="center" style="border-top:1px solid ${LINE};padding-top:6px;font-size:13px;line-height:17px;color:${SOFT}">${esc(r.label)}${r.sub ? `<span class="x"><br>${esc(r.sub)}</span>` : ""}</td>`).join("")}</tr>`) + note;
     }
-    case "image":
-      return `${head}<img src="${href(block.url)}" alt="${esc(block.alt)}" width="496" style="display:block;width:100%;max-width:496px;height:auto;border:0;border-radius:12px">`;
+    case "image": {
+      const picture = `<img src="${block.cid ? `cid:${esc(block.cid)}` : href(block.url)}" alt="${esc(block.alt)}" width="496" style="display:block;width:100%;max-width:496px;height:auto;border:0;border-radius:12px">`;
+      return head + (block.cid && href(block.url) ? `<a href="${href(block.url)}">${picture}</a>` : picture);
+    }
     case "code":
       return `${head}<div class="p i" style="padding:14px 16px;border-radius:12px;background:${PANEL};font:13px/20px ${MONO};color:${INK};white-space:pre-wrap;word-break:break-word">${esc(block.text)}</div>`;
     case "note": {
