@@ -2,12 +2,12 @@ import { useSyncExternalStore } from "react";
 
 // Which part of Products is showing. The menu and the page share it, so each part is a page of its own in the menu.
 
-export const PRODUCT_VIEWS = ["plan", "people", "focus", "attention", "all", "quiet", "distribution"] as const;
+export const PRODUCT_VIEWS = ["plan", "people", "focus", "attention", "all", "quiet", "emails", "distribution"] as const;
 export type ProductsPage = (typeof PRODUCT_VIEWS)[number];
 const KEY = "hangar-products-filter";
 const DEFAULT: ProductsPage = "attention";
 // Parts that are an address of their own; the rest are only remembered.
-const IN_URL: ProductsPage[] = ["plan", "people", "distribution"];
+const IN_URL: ProductsPage[] = ["plan", "people", "emails", "distribution"];
 
 export const isProductsPage = (v: unknown): v is ProductsPage => PRODUCT_VIEWS.includes(v as ProductsPage);
 

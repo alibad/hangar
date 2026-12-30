@@ -1,0 +1,23 @@
+.em { display: grid; gap: 12px; }
+.em-sum { margin: 0; font-size: 14px; color: var(--workspace-muted); }
+.em-sum b { color: var(--workspace-ink); }
+.em ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--workspace-line); border-radius: 16px; background: var(--workspace-panel); overflow: hidden; }
+.em li { display: grid; grid-template-columns: 36px minmax(120px, 220px) minmax(0, 460px) 1fr; align-items: center; gap: 12px; padding: 10px 14px; }
+.em li + li { border-top: 1px solid var(--workspace-line); }
+.em-name { display: grid; min-width: 0; }
+.em-name b, .em-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.em-name b { font-size: 15px; font-weight: 650; }
+.em-name small, .em-said { font-size: 12.5px; color: var(--workspace-muted); }
+.em form { display: flex; gap: 8px; }
+.em input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--workspace-line); border-radius: 10px; background: var(--workspace-inset); color: var(--workspace-ink); font-size: 14px; }
+.em .is-missing input { border-color: var(--pr-new); }
+.em form button, .em form a { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--workspace-ink); }
+.em form a:hover { background: color-mix(in oklab, var(--workspace-ink) 6%, transparent); }
+.em form button { background: var(--hangar-primary-soft); }
+.em-said.is-problem { grid-column: 3 / -1; color: var(--pr-new); }
+@media (max-width: 760px) {
+  .em li { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .em form { grid-column: 1 / -1; grid-row: 2; }
+  .em-said.is-problem { grid-column: 1 / -1; }
+  .em input { font-size: 16px; }
+}
