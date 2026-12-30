@@ -63,3 +63,7 @@ const { subject, html, text } = renderEmail(BRAND, {
 - Email for the people who use an app (welcome, receipt, invitation, reminder) goes to them.
 - Email about the app (sign-ups, feedback, errors, reports) goes to the app's Google Group, never to one person's address.
 - Hangar keeps each app's group under Products, Emails (`/?products=emails#products`), in `var/google-groups.json` on the computer it runs on. That file is a register: changing it does not change where an app sends, the app's own code or settings do that.
+
+## Emails every app sends
+
+`feedbackEmail`, `issueClosedEmail` and `activityEmail` (for the team group) and `feedbackDoneEmail` (for the person who wrote) are in the kit already. Give them the brand and the facts; `facts([...])` drops rows without a value.

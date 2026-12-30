@@ -232,3 +232,78 @@ export function renderEmail(brand: Brand, email: Email, max = MAX_BODY): Message
   }
   return made;
 }
+
+/*
+ * Emails that every app sends in the same words. `team` ones go to the app's Google Group.
+ */
+type Person = { name?: string | null; email?: string | null; id?: string | null };
+const whoIs = (p?: Person) => (p?.name && p.email ? `${p.name} (${p.email})` : p?.name || p?.email || p?.id || "");
+const teamWhy = (brand: Brand) => `Sent to the ${brand.name} team group.`;
+/** "Bug" is red, everything else is plain. */
+const feedbackTone = (category?: string): Tone => (/bug|error|broken|crash/i.test(category ?? "") ? "bad" : "plain");
+/** Rows without a value are left out. */
+export const facts = (rows: { label: string; value?: string | number | null; url?: string }[]): Fact[] =>
+  rows.filter((r): r is Fact => r.value !== undefined && r.value !== null && r.value !== "");
+
+/** Team: someone sent feedback. */
+export function feedbackEmail(brand: Brand, f: { category?: string; title?: string; text?: string; page?: string; pageUrl?: string; from?: Person; url?: string; urlLabel?: string; image?: string; details?: Fact[] }): Message {
+  const title = f.title?.trim() || (f.text ? clip(f.text.trim().split(/\r?\n/)[0], 90) : "New feedback");
+  const words = f.text?.trim(), from = whoIs(f.from);
+  return renderEmail(brand, {
+    subject: `Feedback${f.category ? ` (${f.category})` : ""}: ${title}`,
+    preview: words && words !== title ? words : f.page ? `On ${f.page}` : "",
+    kind: f.category || "Feedback",
+    tone: feedbackTone(f.category),
+    title,
+    blocks: [
+      ...(words && words !== title ? [{ type: "quote" as const, text: words, from }] : []),
+      ...(f.image ? [{ type: "image" as const, url: f.image, alt: "Screenshot sent with the feedback" }] : []),
+      { type: "facts" as const, rows: facts([{ label: "Page", value: f.page || f.pageUrl, url: f.pageUrl }, { label: "From", value: words && words !== title ? "" : from }]) },
+    ].filter((b) => b.type !== "facts" || b.rows.length),
+    action: f.url ? { label: f.urlLabel ?? "Open the report", url: f.url } : undefined,
+    details: f.details,
+    why: teamWhy(brand),
+  });
+}
+
+/** Team: a report was closed. */
+export function issueClosedEmail(brand: Brand, i: { number: number | string; title: string; comment?: string; labels?: string; by?: string; url?: string }): Message {
+  return renderEmail(brand, {
+    subject: `Fixed: ${i.title} (#${i.number})`,
+    preview: i.comment || `Report #${i.number} is closed.`,
+    kind: "Fixed", tone: "good",
+    title: i.title,
+    blocks: i.comment ? [{ type: "text", title: "What changed", text: i.comment }] : [],
+    action: i.url ? { label: `Open report #${i.number}`, url: i.url } : undefined,
+    details: facts([{ label: "Report", value: `#${i.number}` }, { label: "Labels", value: i.labels }, { label: "By", value: i.by }]),
+    why: teamWhy(brand),
+  });
+}
+
+/** The person who sent feedback: it is dealt with. */
+export function feedbackDoneEmail(brand: Brand, f: { title: string; comment?: string; name?: string | null; url?: string; urlLabel?: string }): Message {
+  const first = f.name?.trim().split(/\s+/)[0];
+  return renderEmail(brand, {
+    subject: `Your ${brand.name} feedback is dealt with`,
+    preview: f.comment || f.title,
+    kind: "Your feedback", tone: "good",
+    title: first ? `Done, ${first}. Thank you` : "Done. Thank you",
+    blocks: [{ type: "quote", text: f.title, from: "Your feedback" }, ...(f.comment ? [{ type: "text" as const, title: "What changed", text: f.comment }] : [])],
+    action: { label: f.urlLabel ?? `Open ${brand.name}`, url: f.url || brand.site },
+    why: "You got this because you asked to hear back about your feedback.",
+  });
+}
+
+/** Team: something happened in the app, such as a sign-up or a payment. */
+export function activityEmail(brand: Brand, a: { title: string; subject?: string; kind?: string; tone?: Tone; lead?: string; who?: Person; rows?: Fact[]; blocks?: Block[]; action?: Link; links?: Link[]; details?: Fact[] }): Message {
+  const rows = [...facts([{ label: "Who", value: whoIs(a.who) }]), ...(a.rows ?? [])];
+  return renderEmail(brand, {
+    subject: a.subject ?? a.title,
+    preview: a.lead ?? rows.map((r) => `${r.label}: ${r.value}`).join(" · "),
+    kind: a.kind ?? "Activity", tone: a.tone,
+    title: a.title, lead: a.lead,
+    blocks: [...(rows.length ? [{ type: "facts" as const, rows }] : []), ...(a.blocks ?? [])],
+    action: a.action, links: a.links, details: a.details,
+    why: teamWhy(brand),
+  });
+}

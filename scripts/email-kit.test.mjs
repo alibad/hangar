@@ -11,7 +11,7 @@ import { kitFile } from "../kits/email/install.mjs";
 const INSTALL = fileURLToPath(new URL("../kits/email/install.mjs", import.meta.url));
 const run = (...args) => execFileSync(process.execPath, [INSTALL, ...args], { encoding: "utf8" });
 const source = await kitFile();
-const { renderEmail, contrast } = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`);
+const { renderEmail, contrast, feedbackEmail, issueClosedEmail, feedbackDoneEmail, activityEmail, facts } = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`);
 const brand = { name: "Notes", color: "#ffd400", site: "https://notes.example" };
 
 test("the email kit installs, says when a copy is current, and notices an edited one", async () => {
@@ -56,4 +56,18 @@ test("an email too long for the database loses words, not its layout", () => {
   assert.ok(html.length <= 32_000 && text.length <= 32_000);
   assert.ok(html.endsWith("</html>"));
   assert.equal((html.match(/<table/g)).length, (html.match(/<\/table>/g)).length);
+});
+
+test("the emails every app sends need only the brand and the facts", () => {
+  const f = feedbackEmail(brand, { category: "Bug", text: "The list is empty\nafter I sign in", page: "/notes", pageUrl: "https://notes.example/notes", from: { email: "sam@example.com" }, url: "https://notes.example/r/1" });
+  assert.equal(f.subject, "Feedback (Bug): The list is empty");
+  assert.match(f.text, /after I sign in/);
+  assert.match(f.text, /sam@example\.com/);
+  assert.match(f.text, /Notes team group/);
+  assert.equal(feedbackEmail(brand, {}).subject, "Feedback: New feedback");
+  assert.equal(issueClosedEmail(brand, { number: 4, title: "Empty list", comment: "Fixed the filter." }).subject, "Fixed: Empty list (#4)");
+  assert.match(feedbackDoneEmail(brand, { title: "Empty list", name: "Sam Lee" }).text, /Done, Sam\. Thank you/);
+  const a = activityEmail(brand, { title: "Sam signed up", who: { name: "Sam Lee", email: "sam@example.com" }, rows: facts([{ label: "Plan", value: "" }, { label: "City", value: "Doha" }]) });
+  assert.match(a.text, /Who: Sam Lee \(sam@example\.com\)/);
+  assert.doesNotMatch(a.text, /Plan/);
 });
