@@ -232,7 +232,7 @@ export default function ProjectReview({ projects, islands, machine, mode, onClos
               { action: "set-project-state", repos: selected, attention: null }, "Work status cleared.")}>Clear work status</button>
           </section>
           <h3>Assign a category</h3>
-          <div className="pr-islands">{islands.filter(i => !i.hidden).map(i => <button type="button" disabled={busy} key={i.id}
+          <div className="pr-island-choices">{islands.filter(i => !i.hidden).map(i => <button type="button" disabled={busy} key={i.id}
             aria-pressed={target === i.id} onClick={() => setTarget(i.id)}><span>{i.name}</span><small>{i.repos}</small></button>)}</div>
           <form onSubmit={event => { event.preventDefault(); void save({ action: "create-island", name }, "Category created. Select projects, then apply it."); }}>
             <label>New category<input value={name} onChange={event => setName(event.target.value)} maxLength={60} placeholder="Product, purpose or workstream" /></label>

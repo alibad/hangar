@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, Check, ChevronDown, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
 import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
 import { TOURS_URL, useTours } from "@/lib/use-tours";
@@ -23,6 +23,7 @@ import AssessmentExperiments from "./assessment-experiments";
 
 const TITLES = { attention: "Needs you", people: "Real people", all: "All products", quiet: "Quiet products", focus: "Focus", plan: "Portfolio plan", distribution: "Distribution" } as const;
 const INBOX_SHOWN = 6;
+const INBOX_KEY = "hangar-products-inbox";
 
 /** A repository as Hangar's World knows it: its project id, name, logo and whether it is checked out here. */
 const noPlans: Plans = { distribution: {}, groups: [] };
@@ -128,8 +129,10 @@ function ProductCard({ product: p, drill, tour, logos, open, onToggle, starred, 
     emblem={<Emblem product={p} logos={logos} />}>
     {open && <div className="pr-detail">
       {p.id === "inner-quest" && <AssessmentExperiments />}
-      <ProductProjects product={p} logos={logos} />
-      {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
+      <div className="pr-detail-top">
+        <ProductProjects product={p} logos={logos} />
+        {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
+      </div>
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
         {p.feedback.latest.length ? <ul className="pr-issues">{p.feedback.latest.map((i) => <IssueRow key={i.url} issue={i} logos={logos} />)}</ul>
@@ -292,6 +295,9 @@ export default function ProductsView({ active }: { active: boolean }) {
     setShowExperiments(new URLSearchParams(window.location.search).get("experiment") === "inner-quest");
   }, []);
   const [inboxAll, setInboxAll] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(true);
+  useEffect(() => { try { setInboxOpen(localStorage.getItem(INBOX_KEY) !== "closed"); } catch { /* open */ } }, []);
+  const toggleInbox = () => { setInboxOpen(!inboxOpen); try { localStorage.setItem(INBOX_KEY, inboxOpen ? "closed" : "open"); } catch { /* kept for this visit */ } };
   const [hideConnect, setHideConnect] = useState(false);
   const [setupAnalytics, setSetupAnalytics] = useState(false);
   const [pickingPriorities, setPickingPriorities] = useState(false);
@@ -434,9 +440,12 @@ export default function ProductsView({ active }: { active: boolean }) {
     {broken.map((k) => <p key={k} className="pr-error"><AlertTriangle size={16} />{k === "vercel" ? "Vercel" : "GitHub"} did not answer: {data.sources[k].message}{data.sources[k].at && ` Showing what it said ${age(data.sources[k].at)} ago.`}</p>)}
 
     {filter === "attention" && data.inbox.length > 0 && <section className="pr-inbox" aria-label="Feedback this week">
-      <h3><MessageSquare size={16} />Feedback this week<small>{data.inbox.length}</small></h3>
-      <ul className="pr-issues is-inbox">{inbox.map((i) => <IssueRow key={i.url} issue={i} product={byId.get(i.product)} logos={logos} />)}</ul>
-      {data.inbox.length > INBOX_SHOWN && <button type="button" className="pr-more" onClick={() => setInboxAll(!inboxAll)}>{inboxAll ? "Show fewer" : `Show all ${data.inbox.length}`}</button>}
+      <h3><button type="button" className="pr-inbox-toggle" aria-expanded={inboxOpen} onClick={toggleInbox}>
+        <MessageSquare size={16} aria-hidden="true" />Feedback this week<small>{data.inbox.length}</small><ChevronDown size={18} aria-hidden="true" /></button></h3>
+      {inboxOpen && <>
+        <ul className="pr-issues is-inbox">{inbox.map((i) => <IssueRow key={i.url} issue={i} product={byId.get(i.product)} logos={logos} />)}</ul>
+        {data.inbox.length > INBOX_SHOWN && <button type="button" className="pr-more" onClick={() => setInboxAll(!inboxAll)}>{inboxAll ? "Show fewer" : `Show all ${data.inbox.length}`}</button>}
+      </>}
     </section>}
 
     </>}

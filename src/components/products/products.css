@@ -30,9 +30,15 @@
 .pr-loading { display: flex; align-items: center; gap: 10px; padding: 40px 0; justify-content: center; color: var(--workspace-muted); font-size: 14px; }
 
 /* ── feedback this week ──────────────────────────────────────────────── */
-.pr-inbox { padding: 12px 12px 8px; border-radius: 16px; border: 1px solid var(--workspace-line); background: var(--workspace-panel); }
-.pr-inbox h3, .pr-detail h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 14px; font-weight: 650; }
-.pr-inbox h3 svg { color: var(--pr-new); }
+.pr-inbox { padding: 6px; border-radius: 16px; border: 1px solid var(--workspace-line); background: var(--workspace-panel); }
+.pr-inbox h3, .pr-detail h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.pr-inbox-toggle, .pr-detail h4 { display: flex; align-items: center; gap: 8px; }
+.pr-detail h4 { margin-bottom: 6px; }
+.pr-inbox-toggle { width: 100%; min-height: 36px; padding: 0 8px; border-radius: 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background .12s; }
+.pr-inbox-toggle:hover { background: color-mix(in oklab, var(--workspace-ink) 6%, transparent); }
+.pr-inbox-toggle > svg:first-child { color: var(--pr-new); }
+.pr-inbox-toggle > svg:last-child { margin-left: auto; color: var(--workspace-muted); transform: rotate(180deg); transition: transform .15s; }
+.pr-inbox-toggle[aria-expanded=false] > svg:last-child { transform: none; }
 .pr-inbox h3 small, .pr-detail h4 small { font-size: 11.5px; font-weight: 550; color: var(--workspace-muted); }
 .pr-inbox h3 small { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: color-mix(in oklab, var(--pr-new) 18%, transparent); color: var(--pr-new); text-align: center; }
 .pr-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
@@ -55,6 +61,8 @@
 .pr-detail { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 18px; padding: 4px 16px 16px; border-top: 1px solid var(--workspace-line); padding-top: 14px; animation: pr-in .2s ease-out; }
 @keyframes pr-in { from { opacity: 0; transform: translateY(-4px); } }
 .pr-detail section { min-width: 0; }
+.pr-detail-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.pr-detail-top:empty { display: none; }
 .pr-detail h4 svg { color: var(--workspace-muted); }
 .pr-none { margin: 0; font-size: 12.5px; color: var(--workspace-muted); }
 .pr-where { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; font-size: 12px; color: var(--workspace-muted); }
@@ -194,7 +202,7 @@
 @media (max-width: 1080px) { .pr-distribution-path { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 580px) { .pr-distribution-path { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pr-distribution-fields { grid-template-columns: 1fr; } }
 
-@media (max-width: 1000px) { .pr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pr-detail { grid-template-columns: 1fr 1fr; } .pr-detail section:first-child { grid-column: 1 / -1; } }
+@media (max-width: 1000px) { .pr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pr-detail { grid-template-columns: 1fr 1fr; } .pr-detail section:first-of-type { grid-column: 1 / -1; } }
 @media (max-width: 640px) {
   .pr-tile-value { font-size: 24px; }
   .pr-detail { grid-template-columns: 1fr; }
@@ -202,7 +210,7 @@
   .pr-issues.is-inbox .pr-issue-product { grid-column: 1 / -1; }
   .pr-issues a > svg { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .pr-card, .pr-tile, .pr-detail, .is-spinning { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pr-card, .pr-tile, .pr-detail, .is-spinning, .pr-inbox-toggle > svg { transition: none; animation: none; } }
 
 .pr-campaign { padding: clamp(13px, 2vw, 21px); gap: 15px; background: var(--workspace-panel); }
 .pr-campaign-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
@@ -323,7 +331,6 @@
 
 .pr-head:has(a.pr-priorities), .pr-head-side:has(a.pr-priorities) { flex-wrap: wrap; }
 .pr a.pr-priorities { text-decoration: none; }
-.pr-detail > a.pr-priorities { justify-self: start; align-self: start; }
 
 button.pf-tile { text-align: left; cursor: pointer; transition: box-shadow .15s; }
 button.pf-tile:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--hangar-primary); }

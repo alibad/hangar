@@ -205,3 +205,14 @@ test("a source that fails to answer keeps every product's last known site", () =
   assert.equal(orLast(down, undefined, daysAgo(0)), undefined);
   assert.deepEqual(orLast({ status: "fulfilled", value: 1 }, good, daysAgo(0)), { at: daysAgo(0), value: 1 });
 });
+
+test("the project review screen's styles never reach the Products page", async () => {
+  // Both name their classes pr-. The review sheet stays loaded after a visit to World, and its .pr-islands
+  // once boxed the whole product list into 270 pixels.
+  const css = (file) => readFile(new URL(`../src/components/${file}`, import.meta.url), "utf8");
+  const names = (text) => new Set(text.match(/\.pr-[a-z-]+/g));
+  const review = names(await css("project-review.css"));
+  for (const file of ["products/products.css", "products/product-surface.css"]) {
+    assert.deepEqual([...names(await css(file))].filter((name) => review.has(name)), [], file);
+  }
+});
