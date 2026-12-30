@@ -27,7 +27,8 @@ export type Block =
   | { type: "steps"; items: Item[]; title?: string }
   | { type: "list"; items: Item[]; title?: string }
   | { type: "stats"; items: { label: string; value: string | number; change?: string; up?: boolean }[]; title?: string }
-  | { type: "bars"; rows: { label: string; value: number; second?: number; shown?: string }[]; title?: string; note?: string }
+  /** Bars are drawn against the largest value, or against `max` when the values are out of something, such as 100. */
+  | { type: "bars"; rows: { label: string; value: number; second?: number; shown?: string }[]; max?: number; title?: string; note?: string }
   | { type: "days"; rows: { label: string; sub?: string; value: number }[]; title?: string; note?: string }
   /** `cid` names a picture attached to the email, which shows even where Gmail hides web pictures; `url` is then where it opens. */
   | { type: "image"; url: string; alt: string; title?: string; cid?: string }
@@ -128,7 +129,7 @@ function blockHtml(block: Block, link: (url: string, text: string, style?: strin
       return head + rows.map((r, n) => table(`<tr>${r.map((s) => `<td width="${width}%" valign="top" style="padding:${n ? 18 : 0}px 8px 0 0"><div class="i big" style="font-size:30px;line-height:34px;font-weight:700;letter-spacing:-.5px;color:${INK}">${esc(s.value)}</div><div class="i" style="padding-top:2px;font-size:14px;line-height:19px;color:${INK}">${esc(s.label)}</div>${s.change ? `<div class="${s.up === undefined ? "s" : s.up ? "tg" : "tb"}" style="font-size:13px;line-height:18px;color:${s.up === undefined ? SOFT : s.up ? TONES.good.ink : TONES.bad.ink}">${esc(s.change)}</div>` : ""}</td>`).join("")}</tr>`)).join("");
     }
     case "bars": {
-      const max = Math.max(1, ...block.rows.map((r) => Math.max(r.value, r.second ?? 0)));
+      const max = Math.max(block.max ?? 1, ...block.rows.map((r) => Math.max(r.value, r.second ?? 0)));
       return head + table(block.rows.map((r) => `<tr><td class="i" width="34%" style="padding:6px 12px 6px 0;font-size:14px;line-height:19px;color:${INK}">${esc(r.label)}</td><td style="padding:6px 0">${track(r.value / max, accent, 10)}${r.second === undefined ? "" : `<div style="height:3px;font-size:0;line-height:3px">&nbsp;</div>${track(r.second / max, "#8b9198", 5)}`}</td><td class="i" width="64" align="right" style="padding:6px 0 6px 10px;font-size:14px;line-height:19px;font-weight:700;color:${INK};white-space:nowrap">${esc(r.shown ?? r.value)}</td></tr>`).join("")) + note;
     }
     case "days": {
