@@ -245,8 +245,8 @@ def make_handler(state, port):
             if path == "/api/workspace":
                 from . import workspace
                 try:
-                    if body.get("action") in ("clone", "pull"):
-                        if state.scanning:
+                    if body.get("action") in ("clone", "pull", "check", "sync"):
+                        if state.scanning and body["action"] in ("clone", "pull"):
                             return self._send(409, {"error": "A scan is running. Try again shortly."})
                         def refresh_workspace():
                             # Share the scanner's single-writer gate with the timer and watcher.

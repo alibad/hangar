@@ -1,0 +1,21 @@
+/* Menus whose lines say what they do (menu-action.tsx): the World and Projects menus and a project's own. */
+.mb-menu{position:fixed;inset:auto;margin:0;width:min(330px,calc(100vw - 16px));overflow:auto;padding:6px;border:1px solid var(--border);border-radius:14px;color:var(--foreground);background:var(--workspace-panel,var(--background));box-shadow:0 18px 50px #0006}
+.connected-workspace .mb-trigger{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 12px;border:1px solid var(--cw-line);border-radius:10px;font-size:12px;background:var(--cw-panel)}
+.connected-workspace .mb-trigger[aria-expanded=true]{border-color:var(--cw-accent)}
+.connected-workspace .cw-pane-actions .mb-trigger{display:grid;place-items:center;width:32px;min-height:36px;padding:0;border:0;border-radius:8px;color:var(--cw-muted);background:transparent}
+.connected-workspace .cw-pane-actions .mb-trigger:is(:hover,[aria-expanded=true]){background:color-mix(in oklab,var(--foreground) 8%,transparent);color:var(--foreground)}
+.connected-workspace .mb-trigger:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+
+.ma-group+.ma-group{margin-top:4px;padding-top:4px;border-top:1px solid var(--border)}
+.ma-group>p{margin:0;padding:7px 10px 3px;font-size:11px;font-weight:600;color:var(--muted-foreground)}
+.connected-workspace button.ma,button.ma{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:11px;width:100%;min-height:46px;padding:7px 10px;border:0;border-radius:9px;font:inherit;text-align:start;color:inherit;background:transparent;cursor:pointer}
+.connected-workspace button.ma:is(:hover,:focus-visible):not(:disabled),button.ma:is(:hover,:focus-visible):not(:disabled){background:color-mix(in oklab,var(--foreground) 8%,transparent);color:inherit;outline:none}
+.connected-workspace button.ma:focus-visible,button.ma:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.ma-icon{display:grid;place-items:center;color:var(--muted-foreground)}
+.ma:is(:hover,:focus-visible) .ma-icon,.ma[aria-checked=true] .ma-icon{color:var(--hangar-primary)}
+.ma-text{min-width:0}
+.ma-text b{display:block;font-size:13px;font-weight:600;line-height:1.35}
+.ma-text small{display:block;margin-top:1px;font-size:11.5px;font-weight:400;line-height:1.4;color:var(--muted-foreground)}
+.ma-count{min-width:22px;padding:2px 7px;border-radius:999px;font-size:11.5px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;color:var(--hangar-primary);background:var(--hangar-primary-soft)}
+.ma.is-away:is(:hover,:focus-visible) .ma-icon{color:var(--err-400,#e5484d)}
+@media(pointer:coarse){button.ma{min-height:52px}}

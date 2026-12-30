@@ -13,7 +13,7 @@ must not remove actions or hide prerequisites.
   recorded purpose and next step, checkout state, and recent session evidence.
   Continuing sends the actual provider/session ID. New tasks have an editable draft;
   absent a recorded next step, the draft requests investigation before code changes.
-- **Manage islands** opens Shape your islands: every island on the left, the open one on
+- **Edit islands** opens Shape your islands: every island on the left, the open one on
   the right. Right-click an island or its label on the map to open it there. **Rename**
   sits beside the island's name (F2 or a double-click in the list also works) and changes
   only the name. Select projects and choose Move to…, or drag them onto an island; Add
@@ -24,9 +24,13 @@ must not remove actions or hide prerequisites.
   Island operations now run in Hangar and persist to ignored `var/islands.json`.
   They use the existing project catalog but do not require the scanner's newer
   workspace endpoint or a scanner restart. Each connected machine owns its preferences.
-- **Pull repositories** reviews main checkouts before fetching and fast-forwarding.
-  Dirty checkouts, active or unobserved Hangar jobs, and diverged branches are skipped
-  with results per repository. No forced update, rebase, or merge commit is performed.
+- **Pull and push everything** (also **Sync all** beside the counts) asks GitHub about
+  every main checkout and shows what each would get or send before anything happens.
+  Diverged branches, uncommitted files that GitHub also changed, and active or unobserved
+  Hangar jobs are left alone, with the reason per repository. No forced update, rebase, or
+  merge commit is performed.
+- **Combine repositories** shows several repositories as the one project they are, and
+  separates them again. It changes only `var/islands.json`.
 - Repository panes retain notes, checkout details, original Git controls and app tools.
 
 ## Remaining gaps

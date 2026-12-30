@@ -5,7 +5,9 @@ import "./project-identity.css";
 
 /** One way to show a project wherever Hangar mentions it: its logo, its name and, where there is room, one line on what
  *  it is for. The workspace fills the directory from the world document; views only pass an id and the name they have. */
-export type ProjectInfo = { id: string; name: string; logo?: string; purpose?: string; island?: string };
+export type ProjectInfo = { id: string; name: string; logo?: string; purpose?: string; island?: string;
+  /** For a repository of a project that has several: the project and the repository, for views that show one repository. */
+  repoLabel?: string };
 type Directory = { projects: Map<string, ProjectInfo>; open?: (id: string) => void };
 const ProjectDirectory = createContext<Directory>({ projects: new Map() });
 
@@ -13,21 +15,26 @@ export function ProjectDirectoryProvider({ projects, open, children }: { project
   return <ProjectDirectory.Provider value={{ projects, open }}>{children}</ProjectDirectory.Provider>;
 }
 /** The parts of the world document a directory needs. */
-type WorldRepo = { id: string; name: string; family: string; description?: string; meaning?: { purpose?: string }; sites: { logo?: { hash: string } | null }[] };
+type WorldRepo = { id: string; name: string; family: string; description?: string; meaning?: { purpose?: string }; sites: { logo?: { hash: string } | null; repo?: string }[]; members?: WorldRepo[] };
 type WorldDoc = { repos: WorldRepo[]; islands?: { id: string; name: string }[]; families?: { id: string; name: string }[] };
 
 /** Logo, name, purpose and island for every project in the world document, as each view shows them. */
 export function projectDirectory(doc: WorldDoc | null | undefined, machine: string) {
   const islands = doc?.islands || doc?.families || [];
-  return new Map<string, ProjectInfo>((doc?.repos || []).map(r => {
-    const logo = r.sites.find(s => s.logo)?.logo;
-    return [r.id, { id: r.id, name: r.name, purpose: r.meaning?.purpose || r.description || undefined,
-      island: islands.find(f => f.id === r.family)?.name,
-      logo: logo ? `/api/world/${machine}/proxy/logo?repo=${encodeURIComponent(r.id)}&v=${encodeURIComponent(logo.hash)}` : undefined }];
+  const logoOf = (r: WorldRepo) => {
+    const site = r.sites.find(s => s.logo);
+    return site && `/api/world/${machine}/proxy/logo?repo=${encodeURIComponent(site.repo ?? r.id)}&v=${encodeURIComponent(site.logo!.hash)}`;
+  };
+  return new Map<string, ProjectInfo>((doc?.repos || []).flatMap(r => {
+    const info = { id: r.id, name: r.name, purpose: r.meaning?.purpose || r.description || undefined, island: islands.find(f => f.id === r.family)?.name, logo: logoOf(r) };
+    // Every repository of a project shows as the project, wherever it is named.
+    return (r.members ?? [r]).map((one): [string, ProjectInfo] => [one.id, { ...info, id: one.id, ...(r.members ? { repoLabel: `${r.name} · ${one.name}` } : {}) }]);
   }));
 }
 
 export const useProject = (id?: string | null) => useContext(ProjectDirectory).projects.get(id || "");
+/** What to call one repository: its own name, or the project's and its own when the project has several. */
+export const useRepoLabel = () => { const { projects } = useContext(ProjectDirectory); return (id: string, name: string) => projects.get(id)?.repoLabel ?? name; };
 export const useOpenProject = () => useContext(ProjectDirectory).open;
 
 /** The project's own logo when it has one, otherwise its first letters on a tile. */

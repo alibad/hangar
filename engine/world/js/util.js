@@ -75,7 +75,7 @@ export function fuzzy(query, text) {
 
 /** A repo's own logo as a small image (null when it has none, or on a shared copy without folders). */
 export function logoImg(r, size = 20) {
-  const logo = (r.sites || []).find((s) => s.logo)?.logo;
+  const site = (r.sites || []).find((s) => s.logo), logo = site?.logo;
   if (!logo) return null;
   const img = document.createElement("img");
   img.className = "logo";
@@ -83,7 +83,7 @@ export function logoImg(r, size = 20) {
   img.width = img.height = size;
   img.loading = "lazy";
   img.decoding = "async";
-  img.src = api(`/api/logo?repo=${encodeURIComponent(r.id)}&v=${logo.hash}`);
+  img.src = api(`/api/logo?repo=${encodeURIComponent(site.repo ?? r.id)}&v=${logo.hash}`);
   img.addEventListener("error", () => img.remove());
   return img;
 }

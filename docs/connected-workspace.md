@@ -26,7 +26,7 @@ its `engine/main.py serve` process once by hand, or restart the computer.
 The first scan discovers common code folders under your home directory. Review
 `var/engine/roots.json` to choose roots, canonical root IDs, scan depth and GitHub
 owners. Run `python engine/main.py scan --local` for local-only discovery, or
-use Rescan in All repository tools after changing roots. GitHub CLI (`gh auth
+use Rescan in Repository tools (Everything waiting in the World menu) after changing roots. GitHub CLI (`gh auth
 login`) adds your accessible GitHub inventory; an unavailable GitHub connection
 leaves local discovery working.
 
@@ -346,9 +346,41 @@ open Pick priorities to change many at once. Focus also decides what shows in th
 Focus and Portfolio plan views in Products, the mobile app and Instagram Studio. There is
 no separate list of pinned projects.
 
-All repository tools restores Changes, Apps, All, Focus, Here, Not here, Shipped,
-Parked, Off the map and Spare folders, including rescan and Hangar's checked pull/push
-operations. History & replay exposes project arrivals by creation date (not historical code snapshots); Activity and Shipped
+### One project, several repositories
+
+A project can live in several repositories, such as an app and its website. Choose
+Combine repositories in the World or Projects menu, or Combine with another repository in
+a project's own menu, pick them, and name the project. The first one leads: its logo and
+description stand for the project. The project then takes one building, one row and one
+place in Focus and on its island. Its commits, changes and pull requests add up, and
+sessions and running apps from every repository show under it. Buttons at the top of its
+pane choose which repository Repo, Architecture, Timeline and a new session work on.
+
+Change its repositories renames the project, changes which one leads, or separates them
+again. Combining changes only how Hangar shows them: nothing moves on disk or on GitHub.
+The choice is kept in `var/islands.json` with the island preferences, on each machine.
+
+### Pull and push everything
+
+Sync all, beside the counts above the map, asks GitHub about every main folder and lists
+what would happen before anything does:
+
+- **Get from GitHub** and **Send to GitHub** list each repository with its commits. Clear
+  a checkbox to leave one out, or choose Only pull or Only push.
+- **Needs you** lists what sync leaves alone, and why: both sides have new commits,
+  uncommitted files touch what GitHub changed, a coding job is running there, or GitHub
+  refused.
+- Uncommitted files are counted with a link to them. Sync never commits for you.
+- Folders with no GitHub repository or tracked branch are listed at the end.
+
+A pull only fast-forwards and never touches uncommitted files. A push sends the commits
+you saw: if the folder has moved on since, it is skipped until you look again. There is no
+forced push, rebase or merge commit. When it finishes, whatever could not be done comes
+first, with the reason. Pull and push in a project's menu does the same for that project.
+
+Everything waiting opens Repository tools, with Changes, Apps, All, Focus, Here, Not here,
+Shipped, Parked, Off the map and Spare folders, including rescan and Hangar's checked
+pull/push operations. History & replay exposes project arrivals by creation date (not historical code snapshots); Activity and Shipped
 lenses remain available. Remote desktop and app-launch controls remain restricted
 to their host; use Live work for managed remote coding jobs.
 
@@ -367,7 +399,7 @@ two-machine verification.
 
 ## Organize and inspect projects
 
-Review categories presents the entire catalog, including hidden projects, with
+Sort projects into islands presents the entire catalog, including hidden projects, with
 purpose, current category and a persistent reviewed state. Filter by category,
 select shown projects, and move irrelevant work off the map in bulk before sorting
 anything. On the map, Needs review, Off the map and All projects are separate views.
@@ -379,7 +411,7 @@ Uncategorized; age, forks and local-only provenance do not imply irrelevance.
 Existing purpose categories and name-based suggestions stay available for review.
 Select projects, choose
 or create a destination, inspect the preview and Apply category. Keep categories
-marks reviewed without moving anything. Manage islands renames islands, moves
+marks reviewed without moving anything. Edit islands renames islands, moves
 projects between them, and can take a whole island off the map and put it back; this never deletes files, sessions or plan links. Individually hidden
 projects remain hidden when the island is restored.
 

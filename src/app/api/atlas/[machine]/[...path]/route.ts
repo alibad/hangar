@@ -2,6 +2,7 @@ import { atlasBase, fleetGuard, peerBase } from "@/lib/fleet";
 import { atlasPathAllowed, peerPageError } from "@/lib/fleet-policy";
 import { islandStore } from "@/lib/island-store";
 import { IslandInputError, IslandStorageError, type WorldDocument } from "@/lib/islands";
+import { flatRepos } from "@/lib/project-groups";
 import { workspaceResponse } from "@/lib/workspace-response";
 
 export const runtime = "nodejs";
@@ -83,7 +84,7 @@ async function proxy(request: Request, context: Context) {
       const result = await response.json();
       if (organization) for (const action of organization.actions) await islandStore.update(organization.doc, action);
       const world = await islandStore.apply(await readWorld());
-      return Response.json({ ...result, repo: world.repos.find(r => r.id === result.repo?.id) || result.repo }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ ...result, repo: flatRepos(world.repos).find(r => r.id === result.repo?.id) || result.repo }, { headers: { "Cache-Control": "no-store" } });
     }
     // Projects, sessions and the rest come back as data. A web page here is the other Hangar's error page.
     const page = machine !== "local" && kind === "proxy" && operation !== "architecture/view" ? peerPageError(machine, response.status, response.headers.get("content-type")) : null;

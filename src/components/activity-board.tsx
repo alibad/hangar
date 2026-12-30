@@ -6,7 +6,7 @@ import { workspaceResponse } from "@/lib/workspace-response";
 import { boardDay, boardTotals, defaultDay, hashEvidence, windowDays, type ActivitySession, type BoardData } from "@/lib/project-activity";
 import { NAMES, OverlapCard, WeekPager, weekQuery } from "./project-activity";
 import type { SessionPick } from "./session-pane";
-import { ProjectEmblem } from "./project-identity";
+import { ProjectEmblem, useRepoLabel } from "./project-identity";
 import "./project-activity.css";
 
 const SHOWN = 8; // collisions and the busiest projects first; the quiet tail on request
@@ -40,6 +40,7 @@ export function prefetchBoard(machine: string) { readBoard(machine, ""); }
 export default function ActivityBoard({ machine, onOpenProject, picked, onPick, onLoad }: {
   machine: string; onOpenProject?: (repo: string, focus: BoardFocus) => void; picked?: SessionPick | null; onPick?: (pick: SessionPick) => void; onLoad?: (data: BoardData) => void;
 }) {
+  const label = useRepoLabel();
   const [data, setData] = useState<BoardData | null>(() => readBoard(machine, "").value ?? null), [error, setError] = useState("");
   const [end, setEnd] = useState(""), [day, setDay] = useState(""), [all, setAll] = useState(false);
   useEffect(() => { if (data) onLoad?.(data); }, [data, onLoad]);
@@ -87,7 +88,7 @@ export default function ActivityBoard({ machine, onOpenProject, picked, onPick, 
           {view.ticks.map((t, i) => <span key={i} style={{ left: `${t.left}%` }}>{t.label}</span>)}
           {view.breaks.map((b, i) => <i key={i} title={`${Math.round(b.minutes / 60)} quiet hours`} style={{ left: `${b.left + b.width / 2}%` }}>≈</i>)}
         </div></div>
-        {view.rows.slice(0, all ? undefined : SHOWN).map(row => <div className={`ab-row ${row.crossAgent ? "is-collision" : ""}`} key={row.project.repo}>
+        {view.rows.slice(0, all ? undefined : SHOWN).map(raw => ({ ...raw, project: { ...raw.project, name: label(raw.project.repo, raw.project.name) } })).map(row => <div className={`ab-row ${row.crossAgent ? "is-collision" : ""}`} key={row.project.repo}>
           <button className="ab-name" title={`Open ${row.project.name}`} onClick={() => onOpenProject?.(row.project.repo, { end, day: key })} disabled={!onOpenProject}>
             <ProjectEmblem id={row.project.repo} name={row.project.name} size={26} /><span><b>{row.project.name}</b><small>{row.commits} {row.commits === 1 ? "commit" : "commits"}</small></span>
           </button>
@@ -106,7 +107,7 @@ export default function ActivityBoard({ machine, onOpenProject, picked, onPick, 
         </div>)}
         {view.rows.length > SHOWN && <button className="cw-text-button ab-more" onClick={() => setAll(v => !v)}>{all ? "Show fewer projects" : `Show ${view.rows.length - SHOWN} more ${view.rows.length - SHOWN === 1 ? "project" : "projects"}`}</button>}
       </div>
-      {today.length > 0 && <div className="ab-cards">{today.map(({ project, overlap }, i) => <OverlapCard key={`${project.repo}-${i}`} overlap={overlap} name={project.name} repo={project.repo} sessions={sessions} commits={project.commits} onSession={onPick ? key => onPick({ session: key }) : undefined} />)}</div>}
+      {today.length > 0 && <div className="ab-cards">{today.map(({ project, overlap }, i) => <OverlapCard key={`${project.repo}-${i}`} overlap={overlap} name={label(project.repo, project.name)} repo={project.repo} sessions={sessions} commits={project.commits} onSession={onPick ? key => onPick({ session: key }) : undefined} />)}</div>}
       <p className="pa-note">{today.length ? "" : "No Claude and Codex collisions on this day. "}{sameAgent ? `${sameAgent} more ${sameAgent === 1 ? "overlap" : "overlaps"} between sessions of one agent (plain bands). ` : ""}Tap a dot or a bar to open that session.</p>
     </>}
   </section>;

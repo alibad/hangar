@@ -10,6 +10,7 @@ import {
   productPriority,
   type PriorityAtlas,
 } from "@/lib/project-priorities";
+import { flatRepos } from "@/lib/project-groups";
 import { PORTFOLIO_DIR, readPortfolio } from "@/lib/portfolio-data";
 import { brandBriefs } from "@/lib/portfolio-data-shared";
 import {
@@ -60,7 +61,7 @@ async function focused() {
   ]);
   check(raw.ok, "Cannot verify Focus. No posts were submitted.", 503);
   const atlas = (await islandStore.apply(await raw.json())) as unknown as PriorityAtlas;
-  const visible = atlas.repos.filter((x) => !x.hidden),
+  const visible = flatRepos(atlas.repos).filter((x) => !x.hidden),
     known = new Set<string>();
   const listed = productPriorityOptions(data.products, portfolio).map((a) => {
     const rolloutId = a.productIds.map((id) => rolloutIds.get(id)).find((id) => id !== undefined);

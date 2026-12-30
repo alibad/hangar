@@ -36,7 +36,7 @@ const PRODUCTS = "products:";
 /** What search and the counts need from Products and the World map. Both answer from what they already hold. */
 function useCatalog() {
   const [products, setProducts] = useState<ProductsResponse | null>(null);
-  const [projects, setProjects] = useState<{ id: string; name: string; fullName?: string }[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name: string; fullName?: string; members?: { fullName?: string }[] }[]>([]);
   useEffect(() => {
     if (isHostedRuntime()) return;
     const controller = new AbortController();
@@ -95,8 +95,8 @@ export default function HangarMenu({ active, onSelect, speechMode }: { active: C
         key: `p-${p.id}`, label: p.name, hint: `Product${p.domain ? `, ${p.domain}` : ""}`, icon: <Inbox />, run: () => drill?.product(p) })),
       ...(products?.inbox ?? []).filter((i) => i.title.toLowerCase().includes(q)).slice(0, 4).map((i): Found => ({
         key: i.url, label: i.title, hint: `Feedback, ${i.repo.split("/")[1]} #${i.number}`, icon: <MessageSquare />, run: () => window.open(i.url, "_blank", "noopener") })),
-      ...projects.filter((r) => `${r.name} ${r.fullName ?? ""}`.toLowerCase().includes(q)).slice(0, 6).map((r): Found => ({
-        key: `r-${r.id}`, label: r.name, hint: `Project${r.fullName ? `, ${r.fullName}` : ""}`, icon: <FolderGit2 />, run: () => leave(() => openProject(r.id)) })),
+      ...projects.filter((r) => `${r.name} ${(r.members ?? [r]).map((one) => one.fullName ?? "").join(" ")}`.toLowerCase().includes(q)).slice(0, 6).map((r): Found => ({
+        key: `r-${r.id}`, label: r.name, hint: `Project${r.members ? `, ${r.members.length} repositories` : r.fullName ? `, ${r.fullName}` : ""}`, icon: <FolderGit2 />, run: () => leave(() => openProject(r.id)) })),
     ];
   };
 

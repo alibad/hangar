@@ -88,6 +88,8 @@ def push(folder):
     code, text = _git(folder, "push", "--porcelain")
     if code:
         if "non-fast-forward" in text or "fetch first" in text or "rejected" in text:
+            if "[remote rejected]" in text:
+                return {"status": "failed", "message": "GitHub refused it: " + _first_line(text, "[remote rejected]").split("[remote rejected]")[-1].strip()}
             return {"status": "rejected", "message": f"GitHub has commits on {branch} that this folder doesn't: pull first. Nothing was pushed."}
         return {"status": "failed", "message": _first_line(text, "error", "fatal", "remote:")}
     return {"status": "done", "commits": ahead, "message": f"Pushed {ahead} commit{'s' * (ahead != 1)} on {branch}."}

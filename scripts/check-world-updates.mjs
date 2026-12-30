@@ -46,7 +46,7 @@ try {
   await page.waitForTimeout(2000);
   const before = await snapshot();
   await page.getByRole("button", { name: "More actions for Alpha", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Off the map · not relevant…", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Take off the map/ }).click();
   await page.getByRole("button", { name: "Remove from world", exact: true }).click();
   await frame.waitForFunction(() => atlas.buildings.find(b => b.repo.id === "alpha").onMap === false);
   await page.waitForTimeout(500);

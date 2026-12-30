@@ -10,10 +10,12 @@ export type PriorityProject = {
   family: string;
   attention?: string | null;
   hidden?: boolean;
-  sites?: { dirty?: number; logo?: { hash: string } }[];
+  sites?: { dirty?: number; logo?: { hash: string }; repo?: string }[];
   onMachine?: boolean;
   description?: string | null;
   meaning?: { purpose?: string | null; next?: string | null };
+  /** The repositories of a project that has several; a list that matches repository names reads these. */
+  members?: PriorityProject[];
 };
 export type PriorityAtlas = {
   repos: PriorityProject[];
@@ -124,7 +126,7 @@ export async function savePriority(machine: string, repos: string[], products: {
 
 export function priorityProjectsFor(repos: string[], catalog: PriorityProject[]) {
   const names = new Set(repos);
-  return catalog.filter(project => project.fullName && names.has(project.fullName.toLowerCase()));
+  return catalog.filter(project => (project.members ?? [project]).some(repo => repo.fullName && names.has(repo.fullName.toLowerCase())));
 }
 
 export function notifyPriorityChange(machine: string) {

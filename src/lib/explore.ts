@@ -8,6 +8,8 @@ export type ExploreRepo = Omit<SignalRepo, "sites"> & {
   description?: string; attention?: string | null; hiddenByIsland?: string; lastActivity?: string; openPRs?: number; onMachine?: boolean;
   sites: (SignalRepo["sites"][number] & { dirty?: number; commits?: { at: string; subject: string }[] })[];
   meaning?: { purpose?: string; next?: string };
+  /** The repositories of a project that has several. */
+  members?: { id: string; name: string }[];
 };
 export type ExploreScope = "visible" | "focus" | "parked" | "hidden";
 export type ExploreGroupBy = "activity" | "island";

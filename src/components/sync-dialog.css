@@ -1,0 +1,90 @@
+/* Pull all and push all (sync-dialog.tsx) and one project in several repositories (project-combine.tsx) share these windows. */
+.sync-dialog{--hover:color-mix(in oklab,var(--foreground) 8%,transparent);--sd-pull:#4aa3ff;--sd-push:#ff5f52;--sd-needs:#e59a1c;margin:auto;padding:0;width:min(660px,calc(100vw - 24px));max-height:min(820px,calc(100dvh - 24px));overflow:hidden;border:1px solid var(--border);border-radius:18px;background:var(--workspace-panel,var(--background));color:var(--foreground);font:inherit;box-shadow:0 24px 100px #0005}
+.sync-dialog[open]{display:flex;flex-direction:column}
+.sync-dialog::backdrop{background:#080e20a8;backdrop-filter:blur(5px)}
+.sync-dialog button{font:inherit;color:inherit;cursor:pointer}
+.sync-dialog button:disabled{cursor:default;opacity:.5}
+.sync-dialog :is(button,summary,input):focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.sd-head{display:flex;align-items:flex-start;gap:16px;padding:20px 16px 14px 24px;flex-shrink:0}
+.sd-head>div{flex:1;min-width:0}
+.sync-dialog h2{margin:0;font-size:19px;font-weight:640;letter-spacing:-.02em;line-height:1.3}
+.sd-head p{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted-foreground)}
+.sync-dialog .sd-close{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;padding:0;border:0;border-radius:9px;color:var(--muted-foreground);background:transparent}
+.sync-dialog .sd-close:hover{background:var(--hover);color:var(--foreground)}
+.sd-body{flex:1;min-height:0;overflow:auto;padding:0 16px 16px}
+
+.sd-progress{display:grid;grid-template-columns:18px 1fr;gap:4px 12px;align-items:center;margin:6px 8px 14px;font-size:13px}
+.sd-progress svg{color:var(--hangar-primary);animation:sd-turn 1s linear infinite}
+@keyframes sd-turn{to{transform:rotate(1turn)}}
+.sd-progress progress{grid-column:1/-1;width:100%;height:6px;margin:8px 0 4px;border:0;border-radius:99px;overflow:hidden;background:var(--hover);accent-color:var(--hangar-primary-fill)}
+.sd-progress progress::-webkit-progress-bar{background:var(--hover)}
+.sd-progress progress::-webkit-progress-value{border-radius:99px;background:var(--hangar-primary-fill);transition:width .3s}
+.sd-progress small{grid-column:1/-1;font-size:12px;color:var(--muted-foreground)}
+.sd-error{display:flex;align-items:center;gap:12px;margin:4px 8px 14px;padding:11px 12px 11px 14px;border-radius:11px;font-size:13px;line-height:1.5;background:color-mix(in oklab,var(--err-400,#e5484d) 12%,transparent)}
+.sd-error svg{flex-shrink:0;color:var(--err-400,#e5484d)}
+.sd-error p{flex:1;margin:0}
+.sync-dialog .sd-error button{flex-shrink:0;padding:6px 12px;border:1px solid var(--border);border-radius:8px;font-size:12px;background:var(--background)}
+
+.sd-group{margin-bottom:10px}
+.sd-group>header{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 8px}
+.sd-group>header>svg{flex-shrink:0;color:var(--c)}
+.sd-group.is-pull{--c:var(--sd-pull)}.sd-group.is-push{--c:var(--sd-push)}.sd-group.is-needs{--c:var(--sd-needs)}.sd-group.is-done{--c:var(--ok-400,#2fbf71)}
+.sd-group h3{margin:0;font-size:13.5px;font-weight:650;letter-spacing:0;white-space:nowrap}
+.sd-group h3 small{margin-inline-start:7px;font-size:12px;font-weight:400;color:var(--muted-foreground)}
+.sd-group>header p{flex:1;min-width:0;margin:0;font-size:12px;line-height:1.4;color:var(--muted-foreground)}
+.sync-dialog .sd-group>header button{flex-shrink:0;padding:4px 8px;border:0;border-radius:7px;font-size:12px;color:var(--hangar-primary);background:transparent}
+.sync-dialog .sd-group>header button:hover{background:var(--hover)}
+.sync-dialog ul{list-style:none;margin:0;padding:0}
+.sd-body li>:is(label,button,div){display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:7px 8px;border:0;border-radius:10px;text-align:start;background:transparent}
+.sd-body li>:is(label,button){cursor:pointer}
+.sd-body li>:is(label,button):hover{background:var(--hover)}
+.sd-body li>button>svg:last-child,.sd-uncommitted>svg:last-child{flex-shrink:0;color:var(--muted-foreground)}
+.sync-dialog input[type=checkbox]{width:17px;height:17px;margin:0;flex-shrink:0;accent-color:var(--hangar-primary-fill)}
+.sd-what{flex:1;min-width:0}
+.sd-what b,.sd-what>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-what b{font-size:13px;font-weight:600;line-height:1.4}
+.sd-what b small{margin-inline-start:8px;font-size:12px;font-weight:400;color:var(--muted-foreground)}
+.sd-what>small{font-size:12px;line-height:1.45;color:var(--muted-foreground)}
+.sd-what>small.is-reason{white-space:normal}
+.sd-side{flex-shrink:0;text-align:end}
+.sd-side b,.sd-side small{display:block;font-size:12px;line-height:1.45;white-space:nowrap}
+.sd-side b{font-weight:550}
+.sd-side small{max-width:190px;overflow:hidden;text-overflow:ellipsis;color:var(--muted-foreground)}
+
+.sync-dialog .sd-uncommitted{display:flex;align-items:center;gap:12px;width:calc(100% - 16px);margin:6px 8px 10px;padding:11px 12px 11px 14px;border:1px solid var(--border);border-radius:12px;text-align:start;background:transparent}
+.sync-dialog .sd-uncommitted:hover{background:var(--hover)}
+.sd-uncommitted>svg:first-child{flex-shrink:0;color:var(--sd-needs)}
+.sd-uncommitted span{flex:1;min-width:0}
+.sd-uncommitted b{display:block;font-size:13px;font-weight:600}
+.sd-uncommitted small{display:block;margin-top:1px;font-size:12px;color:var(--muted-foreground)}
+.sd-more{margin:2px 8px}
+.sd-more summary{padding:7px 0;font-size:12.5px;color:var(--muted-foreground);cursor:pointer}
+.sd-more p{margin:0 0 8px;font-size:12.5px;line-height:1.7;color:var(--muted-foreground)}
+.sync-dialog footer{display:flex;align-items:center;gap:8px;padding:13px 18px;border-top:1px solid var(--border);flex-shrink:0}
+.sync-dialog footer button{min-height:38px;padding:7px 14px;border:1px solid var(--border);border-radius:10px;font-size:13px;background:transparent}
+.sync-dialog footer button:hover:not(:disabled){background:var(--hover)}
+.sync-dialog footer .sd-again{display:inline-flex;align-items:center;gap:7px;margin-inline-end:auto;border-color:transparent;color:var(--muted-foreground)}
+.sync-dialog footer .is-main,.sync-dialog footer .is-main:hover:not(:disabled){border-color:var(--hangar-primary-fill);color:var(--hangar-on-primary);background:var(--hangar-primary-fill);font-weight:600}
+
+/* One project, several repositories */
+.combine-dialog{width:min(560px,calc(100vw - 24px))}
+.cb-name{display:block;margin:0 8px 14px;font-size:12px;font-weight:600;color:var(--muted-foreground)}
+.sync-dialog :is(.cb-name input,.cb-find input){display:block;width:100%;min-height:40px;margin-top:6px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14px;font-weight:400;color:var(--foreground);background:transparent}
+.sync-dialog .cb-find{position:relative;display:block;margin:0 8px 6px}
+.cb-find svg{position:absolute;left:12px;top:13px;color:var(--muted-foreground)}
+.sync-dialog .cb-find input{padding-inline-start:36px}
+.sync-dialog h3.cb-title{margin:0 8px 4px;font-size:12px;font-weight:600;color:var(--muted-foreground)}
+.cb-in{margin-bottom:14px!important}
+.cb-main{flex-shrink:0;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:600;color:var(--hangar-primary);background:var(--hangar-primary-soft)}
+.sync-dialog .cb-in :is(.cb-lead,.cb-out){flex-shrink:0;padding:5px 9px;border:0;border-radius:8px;font-size:12px;color:var(--muted-foreground);background:transparent}
+.sync-dialog .cb-in :is(.cb-lead,.cb-out):hover:not(:disabled){background:var(--hover);color:var(--foreground)}
+.sync-dialog .cb-out{display:grid;place-items:center;width:32px;height:32px;padding:0!important}
+.cb-pool{max-height:264px;overflow:auto;border-bottom:1px solid var(--border)}
+.cb-pool svg{flex-shrink:0;color:var(--muted-foreground)}
+.sync-dialog .cb-note{margin:14px 8px 0;font-size:12.5px;line-height:1.6;color:var(--muted-foreground)}
+@media(max-width:560px){
+  .sd-head{padding:16px 10px 12px 18px}.sd-body{padding-inline:10px}
+  .sd-group>header p{display:none}.sd-group>header{justify-content:space-between}.sd-group>header h3{flex:1}
+  .sd-side small{max-width:110px}
+  .sync-dialog footer{flex-wrap:wrap}.sync-dialog footer .is-main{flex:1 1 100%;order:-1}
+}

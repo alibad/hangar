@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import config, gitops, model
+from . import config, gitops, model, sync
 
 _lock = threading.RLock()
 _jobs = {}
@@ -95,8 +95,16 @@ def start(doc, overlay, body, refresh):
         if not set(ids).issubset({r["id"] for r in doc["repos"]}):
             raise ValueError("A selected repository is no longer indexed.")
         label = f"Pull {len(set(ids))} repositories"
+    elif action == "check":
+        ids = body.get("repos")
+        if ids is not None and (not isinstance(ids, list) or len(ids) > 1000 or any(not isinstance(rid, str) for rid in ids)):
+            raise ValueError("Choose repositories to check.")
+        label, total = "Check with GitHub", len(sync.folders(doc, ids))
+    elif action == "sync":
+        chosen = sync.chosen(doc, body)
+        label, total = "Pull and push", len(chosen)
     else:
-        raise ValueError("Choose clone or pull.")
+        raise ValueError("Choose clone, pull, check or sync.")
     with _lock:
         if any(j["state"] == "running" for j in _jobs.values()):
             raise ValueError("A workspace operation is already running. Wait for its results.")
@@ -105,12 +113,35 @@ def start(doc, overlay, body, refresh):
             destination.mkdir()
         jid = uuid.uuid4().hex
         job = {"id": jid, "action": action, "label": label, "state": "running", "results": [], "repo": body.get("repo")}
+        if action in ("check", "sync"):
+            job["total"] = total
+            # One look at every project is long. Only the latest is of any use.
+            for old in [key for key, other in _jobs.items() if other["action"] == "check"]:
+                del _jobs[old]
         _jobs[jid] = job
         for old in list(_jobs)[:-12]:
             del _jobs[old]
 
+    def report(row):
+        with _lock:
+            job["results"].append(row)
+
     def run():
         try:
+            if action in ("check", "sync"):
+                from . import work
+                active = {j["repo"] for j in work.snapshot()["jobs"] if j["state"] in ("running", "stopping", "unobserved")}
+                if action == "check":
+                    sync.check(doc, overlay, ids, active, report)
+                else:
+                    sync.act(overlay, chosen, active, report)
+                with _lock:
+                    job["state"] = "done"
+                try:  # the map catches up after the answer is in
+                    refresh()
+                except ValueError:
+                    pass
+                return
             if action == "clone":
                 result = subprocess.run(["git", "clone", "--", url, str(destination)], stdin=subprocess.DEVNULL,
                                         capture_output=True, text=True, encoding="utf-8", errors="replace",

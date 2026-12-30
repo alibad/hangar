@@ -5,6 +5,7 @@ import { ArrowRight, AppWindow, Globe2, Maximize2, Minimize2, MoreHorizontal, Pe
 import SidePane from "./side-pane";
 import HangarLoading from "./hangar-loading";
 import { jobRunning, type HangarJob } from "./hangar-jobs";
+import { MenuButton } from "./menu-action";
 import { ProjectEmblem } from "./project-identity";
 import type { LibrarySession } from "./session-library";
 import { SearchPicker } from "./ui/search-picker";
@@ -50,7 +51,7 @@ export default function ExplorePanel<R extends ExploreRepo>({ repos, islands, no
   const search = useRef<HTMLInputElement>(null);
 
   const text = query.trim().toLowerCase();
-  const matching = useMemo(() => (repos || []).filter(r => !text || `${r.name} ${r.description || ""} ${r.meaning?.purpose || ""}`.toLowerCase().includes(text)), [repos, text]);
+  const matching = useMemo(() => (repos || []).filter(r => !text || [r.name, r.description, r.meaning?.purpose, ...(r.members ?? []).map(m => m.name)].join(" ").toLowerCase().includes(text)), [repos, text]);
   const pool = useMemo(() => matching.filter(r => inScope(r, scope)), [matching, scope]);
   const rail = useMemo(() => exploreIslands(pool, islands, island), [pool, islands, island]);
   const byProject = useMemo(() => sessionsByProject(sessions), [sessions]);
@@ -107,7 +108,7 @@ export default function ExplorePanel<R extends ExploreRepo>({ repos, islands, no
           if (e.key === "Enter" && groups[0] && !e.nativeEvent.isComposing) onOpen(groups[0].items[0].repo);
         }} /><kbd>/</kbd></label>}
       <div className="cw-pane-actions">
-        <details className="cw-tools-menu cw-pane-more"><summary aria-label="World actions" title="World actions"><MoreHorizontal size={17} /></summary>{menu}</details>
+        <MenuButton label="More for World" trigger={<MoreHorizontal size={17} />}>{menu}</MenuButton>
         <button className="cw-pane-expand" aria-label={full ? "Back to the map" : "Expand the project list"} title={full ? "Back to the map (Esc)" : "Expand the list"} onClick={() => onFull(!full)}>{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
       </div>
     </header>
@@ -164,7 +165,7 @@ function ExploreRow<R extends ExploreRepo>({ item, now, place, agent, ports, loc
   const more = (e: MouseEvent<HTMLButtonElement>) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4); };
   return <li className={`ex-row ${selected ? "is-selected" : ""}`} onContextMenu={e => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>
     <ProjectEmblem id={repo.id} name={repo.name} size={36} />
-    <button className="ex-name" onClick={onOpen} aria-current={selected || undefined}><b>{repo.name}</b><small title={about}>{about}</small></button>
+    <button className="ex-name" onClick={onOpen} aria-current={selected || undefined}><b>{repo.name}{repo.members && <span className="ex-repos" title={repo.members.map(m => m.name).join(" + ")}>{repo.members.length} repos</span>}</b><small title={about}>{about}</small></button>
     <span className={`ex-note is-${note?.kind || "none"}`} title={note ? `${label}: ${note.text}` : undefined}><span>{note?.text || "No sessions or commits recorded"}</span>{label && <small>{label}</small>}</span>
     <span className="ex-state">
       {agent && <span className="ex-chip is-agent" title={`${agentName(agent)} is working on it`}><i />{agentName(agent)}<span className="ex-wide"> working</span></span>}

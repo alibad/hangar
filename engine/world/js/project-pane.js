@@ -2,7 +2,11 @@
 import { createUI } from "./ui.js";
 import { api, tellHost, listenHost, applyPalette } from "./host.js";
 
-export async function startProjectPane(doc, params) {
+/** Repository tools work on one repository at a time, so a project that has several gives way to them here. */
+const eachRepo = (doc) => ({ ...doc, repos: doc.repos.flatMap((r) => r.members ?? [r]) });
+
+export async function startProjectPane(world, params) {
+  const doc = eachRepo(world);
   document.body.classList.add("atlas-pane");
   document.body.classList.remove("booting");
   document.getElementById("loading").hidden = true;
@@ -40,7 +44,7 @@ export async function startProjectPane(doc, params) {
     else { ui.hideCard(); const kind = ["commit", "push", "pull", "prs"].includes(view) ? view : null; ui.toggleList(true, kind, kind ? null : view); view = null; }
   };
   async function refresh() {
-    Object.assign(doc, await read("/api/atlas"));
+    Object.assign(doc, eachRepo(await read("/api/atlas")));
     app.islands = islands();
     show();
     tellHost("pane-changed");

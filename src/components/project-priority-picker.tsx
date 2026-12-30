@@ -82,10 +82,10 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
       }).sort((a, b) => a.label.localeCompare(b.label));
     }
     return atlas.repos.map(project => {
-      const logo = project.sites?.find(site => site.logo)?.logo;
+      const pictured = project.sites?.find(site => site.logo);
       return { id: project.id, label: project.name, priority: priorityOf(project), projectIds: [project.id], islands: [project.family],
-        detail: [project.fullName, areas.get(project.family), project.hidden ? "Off the map" : null].filter(Boolean).join(" · "),
-        image: logo ? `${prefix}/logo?repo=${encodeURIComponent(project.id)}&v=${encodeURIComponent(logo.hash)}` : null };
+        detail: [project.members ? project.members.map(repo => repo.name).join(" + ") : project.fullName, areas.get(project.family), project.hidden ? "Off the map" : null].filter(Boolean).join(" · "),
+        image: pictured ? `${prefix}/logo?repo=${encodeURIComponent(pictured.repo ?? project.id)}&v=${encodeURIComponent(pictured.logo!.hash)}` : null };
     }).sort((a, b) => a.label.localeCompare(b.label));
   }, [atlas, catalog, prefix, scope]);
 

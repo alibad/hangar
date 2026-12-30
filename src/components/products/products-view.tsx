@@ -18,6 +18,7 @@ import { ProductSurface, ProductEmblem, Tile, compact, change } from "./product-
 import "./products.css";
 import EmailsView from "./emails-view";
 import RealPeople from "./real-people";
+import { flatRepos } from "@/lib/project-groups";
 import { showProductsPage, useProductsPage } from "@/lib/products-nav";
 import { useProductsDrill, type Commit, type ProductsDrill } from "./products-drill";
 import AssessmentExperiments from "./assessment-experiments";
@@ -46,6 +47,8 @@ function useRepoLogos(active: boolean) {
         if (!live || request !== version) return;
         if (!atlas?.repos) throw new Error("The World map is unavailable.");
         const next = new Map<string, Logo>();
+        // Products name repositories, so a project in several of them counts as each one here.
+        atlas = { ...atlas, repos: flatRepos(atlas.repos) };
         for (const r of atlas.repos) {
           if (r.fullName) next.set(r.fullName.toLowerCase(), { id: r.id, name: r.name, hash: r.sites?.find((s) => s.logo)?.logo?.hash, here: !!r.onMachine,
             attention: priorityOf(r), dirty: (r.sites ?? []).reduce((n, s) => n + (s.dirty || 0), 0) });

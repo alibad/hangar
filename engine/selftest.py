@@ -676,6 +676,154 @@ class ArchitectureDrawings(unittest.TestCase):
                     os.environ[k] = v
 
 
+class PullAndPushAll(unittest.TestCase):
+    """Real repositories against a bare one that stands in for GitHub."""
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name)
+        self.sites, self.repos = [], []
+
+    def git(self, folder, *args):
+        done = subprocess.run(["git", "-C", str(folder), "-c", "user.name=Test", "-c", "user.email=test@example.com", *args], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def commit(self, folder, name, text):
+        (folder / name).write_text(text)
+        self.git(folder, "add", "-A")
+        self.git(folder, "commit", "-m", f"{name} says {text}")
+
+    def project(self, name, role="canonical", **fields):
+        """A folder here, a second folder standing for someone else's work, and the bare repository both use."""
+        bare, here, other = self.root / f"{name}.git", self.root / name, self.root / f"{name}-other"
+        subprocess.run(["git", "init", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(bare), str(here)], check=True, capture_output=True)
+        self.git(here, "checkout", "-B", "main")
+        self.commit(here, "a.txt", "one")
+        self.git(here, "push", "-u", "origin", "main")
+        subprocess.run(["git", "clone", str(bare), str(other)], check=True, capture_output=True)
+        site = {"root": "code", "rel": name, "role": role, **fields}
+        self.repos.append({"id": name, "name": name, "kind": "mine", "private": name != "open", "sites": [site]})
+        return here, other
+
+    def upstream(self, other, name="b.txt", text="theirs"):
+        self.git(other, "pull")
+        self.commit(other, name, text)
+        self.git(other, "push")
+
+    def doc(self):
+        return {"repos": self.repos, "families": []}
+
+    def look(self, busy=()):
+        from hangar_engine import sync
+        rows = []
+        sync.check(self.doc(), {"roots": {"code": str(self.root)}}, None, set(busy), rows.append)
+        return {r["repo"]: r for r in rows}
+
+    def act(self, body, busy=()):
+        from hangar_engine import sync
+        rows = []
+        sync.act({"roots": {"code": str(self.root)}}, sync.chosen(self.doc(), body), set(busy), rows.append)
+        return {r["repo"]: r for r in rows}
+
+    def test_looking_says_what_each_project_needs_and_changes_no_file(self):
+        self.project("still")
+        behind, other = self.project("behind")
+        self.upstream(other)
+        (behind / "mine.txt").write_text("uncommitted")
+        ahead, _ = self.project("open")
+        self.commit(ahead, "c.txt", "ours")
+        split, other = self.project("split")
+        self.upstream(other)
+        self.commit(split, "c.txt", "ours")
+        clash, other = self.project("clash")
+        self.upstream(other, "a.txt", "theirs")
+        (clash / "a.txt").write_text("mine")
+        alone, _ = self.project("alone")
+        self.git(alone, "checkout", "-b", "idea")
+        loose, _ = self.project("loose")
+        self.git(loose, "checkout", "--detach")
+        gone, _ = self.project("gone")
+        shutil.rmtree(self.root / "gone.git")
+        self.repos.append({"id": "local", "name": "local", "kind": "orphan", "private": True, "sites": [{"root": "code", "rel": "local", "role": "orphan", "dirty": 3}]})
+        self.repos.append({"id": "theirs", "name": "theirs", "kind": "vendor", "sites": [{"root": "code", "rel": "theirs", "role": "vendor"}]})
+        found = self.look()
+        self.assertEqual({k: v["state"] for k, v in found.items()}, {"still": "current", "behind": "pull", "open": "push", "split": "diverged",
+                         "clash": "overlap", "alone": "unlinked", "loose": "detached", "gone": "failed", "local": "local"})
+        self.assertEqual((found["behind"]["behind"], found["behind"]["dirty"], found["behind"]["incoming"]), (1, 1, ["b.txt says theirs"]))
+        self.assertEqual((found["open"]["ahead"], found["open"]["outgoing"], found["open"]["public"]), (1, ["c.txt says ours"], True))
+        self.assertIn("a.txt", found["clash"]["message"])
+        self.assertFalse((behind / "b.txt").exists())
+        self.assertEqual((clash / "a.txt").read_text(), "mine")
+
+    def test_a_new_folder_in_the_way_of_a_pull_is_an_overlap(self):
+        here, other = self.project("notes")
+        (other / "docs").mkdir()
+        self.upstream(other, "docs/plan.md")
+        (here / "docs").mkdir()
+        (here / "docs" / "plan.md").write_text("mine")
+        self.assertEqual(self.look()["notes"]["state"], "overlap")
+
+    def test_acting_pulls_and_pushes_what_was_seen_and_nothing_since(self):
+        behind, other = self.project("behind")
+        self.upstream(other)
+        (behind / "mine.txt").write_text("uncommitted")
+        ahead, seen = self.project("ahead")
+        self.commit(ahead, "c.txt", "ours")
+        moved, unseen = self.project("moved")
+        self.commit(moved, "c.txt", "ours")
+        found = self.look()
+        self.commit(moved, "d.txt", "later")
+        row = lambda name: {"repo": name, "where": found[name]["where"], "head": found[name]["head"]}
+        done = self.act({"pull": [row("behind")], "push": [row("ahead"), row("moved")]})
+        self.assertEqual({k: v["status"] for k, v in done.items()}, {"behind": "done", "ahead": "done", "moved": "skipped"})
+        self.assertTrue((behind / "b.txt").exists())
+        self.assertEqual((behind / "mine.txt").read_text(), "uncommitted")
+        self.git(seen, "pull")
+        self.assertTrue((seen / "c.txt").exists())
+        self.git(unseen, "pull")
+        self.assertFalse((unseen / "c.txt").exists())
+
+    def test_a_project_an_agent_works_in_is_left_alone(self):
+        here, other = self.project("busy")
+        self.upstream(other)
+        found = self.look(busy=["busy"])["busy"]
+        self.assertEqual(found["state"], "busy")
+        done = self.act({"pull": [{"repo": "busy", "where": found["where"]}]}, busy=["busy"])["busy"]
+        self.assertEqual(done["status"], "skipped")
+        self.assertFalse((here / "b.txt").exists())
+
+    def test_only_folders_in_the_index_can_be_chosen(self):
+        from hangar_engine import sync
+        self.project("known")
+        for body in ({}, {"pull": [{"repo": "known", "where": "code:../elsewhere"}]}, {"push": [{"repo": "other", "where": "code:known"}]}, {"push": ["known"]}):
+            with self.assertRaises(ValueError):
+                sync.chosen(self.doc(), body)
+
+    def test_another_folder_counts_only_with_commits_github_lacks(self):
+        from hangar_engine import sync
+        site = lambda rel, **fields: {"root": "code", "rel": rel, "role": "worktree", **fields}
+        self.repos.append({"id": "r", "name": "r", "kind": "mine", "sites": [site("spare"), site("held", ahead=2, aheadOnRemote=True),
+                           site("elsewhere", ahead=1, spare={"commitsElsewhere": True}), site("fresh", ahead=1)]})
+        self.assertEqual([s["rel"] for _, s in sync.folders(self.doc())], ["fresh"])
+
+    def test_the_job_reports_as_it_goes(self):
+        from unittest import mock
+        from hangar_engine import workspace, work
+        self.project("one"), self.project("two")
+        refreshed = []
+        with mock.patch.object(work, "snapshot", return_value={"jobs": []}), mock.patch.dict(workspace._jobs, clear=True):
+            started = workspace.start(self.doc(), {"roots": {"code": str(self.root)}}, {"action": "check"}, lambda: refreshed.append(1))["job"]
+            self.assertEqual((started["state"], started["total"]), ("running", 2))
+            for _ in range(200):
+                job = workspace._jobs[started["id"]]
+                if job["state"] != "running" and refreshed:
+                    break
+                time.sleep(0.05)
+            self.assertEqual((job["state"], len(job["results"]), refreshed), ("done", 2, [1]))
+
+
 class IndependentEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -4,6 +4,7 @@ import { isPrivateIp } from "next/dist/server/is-private-ip";
 import sharp from "sharp";
 import { islandStore } from "./island-store";
 import { engineAddress } from "./project-engine";
+import { flatRepos } from "./project-groups";
 import { productArt } from "./product-art";
 import { priorityOf, productRepositories, productsByIsland, productTargets, type Plans, type PriorityAtlas } from "./project-priorities";
 import { emptyPortfolio } from "./portfolio-files";
@@ -86,8 +87,8 @@ export async function mobileProducts(report: ProductsReport, portfolio: Portfoli
     if (!response.ok) throw Error();
     const doc: PriorityAtlas & Parameters<typeof islandStore.apply>[0] = await response.json();
     const world = await islandStore.apply(doc);
-    // Organization preserves the scanner's names, sites and full repository names.
-    atlas = { ...world, repos: world.repos.map((repo, i) => ({ ...doc.repos[i], ...repo })) };
+    // Products name repositories, so a project in several of them counts as each one here.
+    atlas = { ...world, repos: flatRepos(world.repos) as PriorityAtlas["repos"] };
   } catch { portfolio.errors.push("World groups and focus are unavailable."); }
   const logos = new Map(atlas?.repos.flatMap(r => r.fullName ? [[r.fullName.toLowerCase(), {
     id: r.id, hash: r.sites?.find(s => s.logo)?.logo?.hash, attention: priorityOf(r),

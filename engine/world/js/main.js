@@ -206,9 +206,10 @@ function start(doc, local, quality) {
     try {
       const s = await (await fetch(api("/api/apps"), { cache: "no-store" })).json();
       app.apps = s;
+      const running = new Map(s.apps.map((a) => [a.repo, a.running.map((x) => ({ ...x, repo: a.repo }))]));
       let touched = false;
       for (const b of buildings) {
-        const live = s.apps.find((a) => a.repo === b.repo.id)?.running || [];
+        const live = (b.repo.members ?? [b.repo]).flatMap((r) => running.get(r.id) ?? []);
         let mk = runMarks.get(b.repo.id);
         if (live.length && !mk) {
           const tag = document.createElement("button");
@@ -216,7 +217,9 @@ function start(doc, local, quality) {
           tag.addEventListener("click", (e) => {
             e.stopPropagation();
             const port = Number(e.target.closest?.("[data-port]")?.dataset.port);
-            if (port && app.canControlApps !== false) appAction("open", b.repo, { port, how: "window" });
+            // A project in several repositories: the app belongs to the one that runs it.
+            const owner = mk.userData.running?.find((x) => x.port === port)?.repo;
+            if (port && app.canControlApps !== false) appAction("open", owner ? { ...b.repo, id: owner } : b.repo, { port, how: "window" });
             else select(b.repo, { fly: true });
           });
           mk = new CSS2DObject(tag);
@@ -225,10 +228,11 @@ function start(doc, local, quality) {
           runMarks.set(b.repo.id, mk);
         }
         if (mk) {
+          mk.userData.running = live;
           const ports = live.map((x) => `:${x.port}`).join(" ");
           if (mk.userData.ports !== ports) {  // touch the page only when something changed
-            const logo = (b.repo.sites || []).find((s) => s.logo)?.logo;
-            mk.element.innerHTML = (logo ? `<img class="logo" alt="" src="${api(`/api/logo?repo=${encodeURIComponent(b.repo.id)}&v=${logo.hash}`)}">` : icon("play"))
+            const pictured = (b.repo.sites || []).find((s) => s.logo), logo = pictured?.logo;
+            mk.element.innerHTML = (logo ? `<img class="logo" alt="" src="${api(`/api/logo?repo=${encodeURIComponent(pictured.repo ?? b.repo.id)}&v=${logo.hash}`)}">` : icon("play"))
               + live.map((x) => `<span class="port" data-port="${Number(x.port)}" title="Open :${Number(x.port)} in its own window">:${Number(x.port)}</span>`).join("");
             mk.element.title = `${b.repo.name} is running · click a port to open it`;
             mk.userData.ports = ports;

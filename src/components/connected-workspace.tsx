@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import SidePane, { SIDE } from "./side-pane";
 import MachinesConnect from "./machines-connect";
 import ProjectInsights from "./project-insights";
@@ -20,7 +20,7 @@ import ProjectCategory from "./project-category";
 import { SearchPicker } from "./ui/search-picker";
 import HangarLoading from "./hangar-loading";
 import { SignInNotice } from "./agent-sign-in";
-import { Activity, AppWindow, ArrowRight, Check, ChevronRight, Cpu, Flag, Globe2, Laptop, Layers as LayersIcon, Play, Plus, RefreshCw, Search, Server, Square, Star, TriangleAlert, Terminal, X, Maximize2, Minimize2, Home, MoreHorizontal, SlidersHorizontal, FolderDown, GitCommitHorizontal, History, Undo2 } from "lucide-react";
+import { Activity, AppWindow, ArrowRight, Check, ChevronRight, Cpu, Flag, Globe2, Laptop, Layers as LayersIcon, Play, Plus, RefreshCw, Search, Server, Square, Star, TriangleAlert, Terminal, X, Maximize2, Minimize2, Home, MoreHorizontal, ArrowDownUp, Combine, FileDiff, FolderTree, LayoutGrid, ListChecks, SlidersHorizontal, FolderDown, GitCommitHorizontal, History, Undo2 } from "lucide-react";
 import { useTheme } from "./theme-provider";
 import WorldStylePicker from "./world-style-picker";
 import { bindWorldPinch } from "../../engine/world/js/world-pinch.js";
@@ -36,16 +36,21 @@ import { WorkspaceOperations, type OperationPanel, type Island } from "./workspa
 import { ProjectContextMenu, RepositoryPane, RemoveProjectDialog, type ProjectChoice, type ProjectMenuTarget } from "./project-controls";
 import SessionLibrary, { type LibrarySession, type SessionLibraryData } from "./session-library";
 import { ProjectDirectoryProvider, ProjectEmblem, projectDirectory } from "./project-identity";
+import { MenuAction, MenuButton, MenuGroup } from "./menu-action";
+import ProjectCombine from "./project-combine";
+import SyncDialog from "./sync-dialog";
 import YourTurn, { IslandSuggestions } from "./your-turn";
 import ExplorePanel from "./explore-panel";
 import { OPEN_PROJECT_EVENT, OPEN_PROJECT_KEY, OPEN_SESSION_EVENT, OPEN_SESSION_KEY } from "@/lib/project-nav";
 import StepBack from "./step-back";
 import { leftOff, mainCheckoutIndex, suggestIslands, yourTurn, type LeftOff } from "@/lib/project-signals";
+import { flatRepos, projectIds, siteTarget, underProject } from "@/lib/project-groups";
 import "./workspace-focus.css";
 
-type Site = { role: string; branch?: string; dirty?: number; ahead?: number; behind?: number; rel: string; root?: string; logo?: { hash: string } };
+/** `repo`, `repoName` and `index` say which repository a folder is in when the project has several. */
+type Site = { repo?: string; repoName?: string; index?: number; role: string; branch?: string; dirty?: number; ahead?: number; behind?: number; rel: string; root?: string; logo?: { hash: string } };
 type MapSize = "commits" | "megabytes";
-type Repo = { commitCount?: number | null; sizeKB?: number | null; empty?: boolean; homepage?: string | null; onMachine?: boolean; recency?: string; lastActivity?: string; url?: string; openPRs?: number; organizationReviewed?: boolean; removalReview?: boolean; fullName?: string; hiddenByIsland?: string; hidden?: boolean; attention?: string | null; id: string; name: string; family: string; description?: string; purpose?: string; sites: Site[]; meaning?: { purpose?: string; next?: string }; risks?: { id: string; text: string }[] };
+type Repo = { members?: Repo[]; commitCount?: number | null; sizeKB?: number | null; empty?: boolean; homepage?: string | null; onMachine?: boolean; recency?: string; lastActivity?: string; url?: string; openPRs?: number; organizationReviewed?: boolean; removalReview?: boolean; fullName?: string; hiddenByIsland?: string; hidden?: boolean; attention?: string | null; id: string; name: string; family: string; description?: string; purpose?: string; sites: Site[]; meaning?: { purpose?: string; next?: string }; risks?: { id: string; text: string }[] };
 type LaunchApp = { id: string; name: string; kind: string; how: string };
 type AtlasDoc = { islands?: Island[]; generatedAt: string; repos: Repo[]; families: { id: string; name: string; repos: number }[]; apps: LaunchApp[] };
 type Session = LibrarySession;
@@ -58,6 +63,8 @@ type View = "world" | "projects" | "sessions" | "machines" | "models";
 type SessionsTab = "stepback" | "activity" | "history" | "jobs" | "autopilot";
 export const WORLD_TABS = new Set<string>(["world", "projects", "sessions", "machines", "models"]);
 const running = jobRunning;
+/** What finds a project: its name, what it is, and every repository in it. */
+const searchText = (r: Repo) => [r.name, r.description, ...(r.members ?? []).map(m => m.name)].join(" ").toLowerCase();
 /** The side panel's width as a share of the workspace; the CSS floor keeps it at least as wide as its content needs. */
 /** A project's own working copy here: its main clone, a local-only repo, or a clone of someone else's repo (same rule as the engine). */
 const MAIN_ROLES = ["canonical", "orphan", "vendor"];
@@ -101,7 +108,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   const [statuses, setStatuses] = useState<Record<string, MachineStatus>>({});
   const [doc, setDoc] = useState<AtlasDoc | null>(null);
   const [docMachine, setDocMachine] = useState("");
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [repoSessions, setSessions] = useState<Session[]>([]);
   const [sessionsError, setSessionsError] = useState("");
   const [library, setLibrary] = useState<SessionLibraryData | null>(null);
   const receiveLibrary = useCallback((data: SessionLibraryData) => { setLibrary(data); setSessions(data.sessions); }, []);
@@ -118,6 +125,9 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   const [projectFilter, setProjectFilter] = useState("visible");
   const [menu, setMenu] = useState<ProjectMenuTarget | null>(null);
   const [removing, setRemoving] = useState<ProjectChoice | null>(null);
+  // Pull and push: every project on the map, or the one it was opened for. Combine: from the menu, or from a project.
+  const [syncing, setSyncing] = useState<{ project?: ProjectChoice } | null>(null);
+  const [combining, setCombining] = useState<{ project?: string } | null>(null);
   const [removeError, setRemoveError] = useState("");
   const [toolsView, setToolsView] = useState<string | null>(null);
   const [mapControls, setMapControls] = useState(false);
@@ -180,8 +190,25 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   const projectView = view === "projects" || view === "world";
   const catalogReady = doc && docMachine === machine;
   const machineName = machines.find(m => m.id === machine)?.name || "This machine";
-  const project = doc?.repos.find(r => r.id === selected);
-  const projectSessions = sessions.filter(s => !s.archived && s.projects.some(p => p.id === selected));
+  // A project can hold several repositories. Lists show it once, under its first repository's id, so sessions, jobs and
+  // running apps move there with it; `selected` is one repository, the one the pane acts on.
+  const leads = useMemo(() => projectIds(doc?.repos ?? []), [doc]);
+  const findProject = useCallback((id?: string | null) => id ? doc?.repos.find(r => r.id === (leads.get(id) ?? id)) : undefined, [doc, leads]);
+  const project = findProject(selected);
+  const repository = project?.members?.find(r => r.id === selected) ?? project;
+  const sessions = useMemo(() => {
+    const names = new Map((doc?.repos ?? []).filter(r => r.members).map(r => [r.id, r.name]));
+    return names.size ? repoSessions.map(s => underProject(s, leads, names)) : repoSessions;
+  }, [repoSessions, doc, leads]);
+  const projectLibrary = useMemo(() => library && sessions !== repoSessions ? { ...library, sessions } : library, [library, sessions, repoSessions]);
+  const projectJobs = useMemo(() => jobs.map(j => leads.has(j.repo) && leads.get(j.repo) !== j.repo ? { ...j, repo: leads.get(j.repo)! } : j), [jobs, leads]);
+  const projectApps = useMemo(() => {
+    const byProject = new Map<string, Pick<Apps, "repo" | "running">>();
+    for (const app of apps) { const id = leads.get(app.repo) ?? app.repo; byProject.set(id, { repo: id, running: [...(byProject.get(id)?.running ?? []), ...app.running] }); }
+    return [...byProject.values()];
+  }, [apps, leads]);
+  const appsOf = (repo: Repo) => (repo.members ?? [repo]).flatMap(r => apps.find(a => a.repo === r.id) ?? []);
+  const projectSessions = sessions.filter(s => !s.archived && s.projects.some(p => p.id === project?.id));
   const codexLauncher = doc?.apps?.find(app => app.id === "codex")?.how;
   const liveJobs = jobs.filter(running);
   const worldSurface = useRef<HTMLDivElement>(null);
@@ -223,7 +250,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   useEffect(() => {
     if (!fullPage) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || reviewing || composer || operation || menu || toolsView || removing || inspectJob) return;
+      if (e.key !== "Escape" || e.defaultPrevented || reviewing || composer || operation || menu || toolsView || removing || inspectJob || syncing || combining) return;
       if (paneExpanded) setPaneExpanded(false);
       else if ((narrow || exploring) && project) { setSelected(null); send("select", { repo: null }); }
       else if (exploring) setExploreFull(false);
@@ -231,7 +258,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [fullPage, paneExpanded, exploring, narrow, project, reviewing, composer, operation, menu, toolsView, removing, inspectJob, send]);
+  }, [fullPage, paneExpanded, exploring, narrow, project, reviewing, composer, operation, menu, toolsView, removing, inspectJob, syncing, combining, send]);
 
   useEffect(() => {
     if (!active) return;
@@ -312,7 +339,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       if (event.origin !== window.location.origin || event.source !== iframe.current?.contentWindow || event.data?.source !== "atlas") return;
       if (event.data.type === "ready") { setReady(true); setWorldError(""); setWorldSlow(false); }
       if (event.data.type === "context") {
-        const repo = doc?.repos.find(r => r.id === event.data.repo);
+        const repo = findProject(event.data.repo);
         const rect = iframe.current?.getBoundingClientRect();
         if (repo && rect && Number.isFinite(event.data.x) && Number.isFinite(event.data.y)) setMenu({ project: repo, x: rect.left + event.data.x, y: rect.top + event.data.y });
       }
@@ -321,11 +348,12 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       if (event.data.type === "district") { setFamily(event.data.family || ""); if (!event.data.family) setQuery(""); }
       if (event.data.type === "search") workspace.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
       if (event.data.type === "job") setInspectJob(event.data.id);
-      if (event.data.type === "select") { setSelected(event.data.repo); setComposer(false); setResume(null); }
+      // The map knows the project; keep the repository you are on in it.
+      if (event.data.type === "select") { setSelected(current => current && event.data.repo && leads.get(current) === event.data.repo ? current : event.data.repo); setComposer(false); setResume(null); }
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [doc]);
+  }, [doc, findProject, leads]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("hangar-map-layers") || "null");
@@ -358,14 +386,14 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     return () => { clearInterval(probe); clearTimeout(timer); };
   }, [!!doc, ready, active, view, machine, worldRevision, send]);
   useEffect(() => { if (ready) send("visibility", { visible: active && view === "world" && !exploreFull }); }, [active, view, exploreFull, ready, send]);
-  useEffect(() => { if (ready) send("work", { jobs: liveError ? [] : jobs.filter(running).map(j => ({ id: j.id, repo: j.repo, provider: j.provider, state: j.state })) }); }, [ready, jobs, liveError, send]);
+  useEffect(() => { if (ready) send("work", { jobs: liveError ? [] : projectJobs.filter(running).map(j => ({ id: j.id, repo: j.repo, provider: j.provider, state: j.state })) }); }, [ready, projectJobs, liveError, send]);
   useEffect(() => { setComposer(false); setResume(null); setMessage(""); setInspectJob(null); setSelected(null); setFamily(""); setQuery(""); }, [machine]);
 
-  const repos = useMemo(() => (doc?.repos ?? []).filter(r => (projectFilter === "hidden" ? !!r.hidden : !r.hidden && (projectFilter === "visible" || r.attention === projectFilter)) && (!family || r.family === family) && `${r.name} ${r.description ?? ""}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => {
-    const score = (r: Repo) => jobs.some(j => j.repo === r.id && running(j)) ? 3 : apps.some(a => a.repo === r.id && a.running.length) ? 2 : needsYou(r) ? 1 : 0;
+  const repos = useMemo(() => (doc?.repos ?? []).filter(r => (projectFilter === "hidden" ? !!r.hidden : !r.hidden && (projectFilter === "visible" || r.attention === projectFilter)) && (!family || r.family === family) && searchText(r).includes(query.toLowerCase())).sort((a, b) => {
+    const score = (r: Repo) => projectJobs.some(j => j.repo === r.id && running(j)) ? 3 : projectApps.some(a => a.repo === r.id && a.running.length) ? 2 : needsYou(r) ? 1 : 0;
     return score(b) - score(a) || a.name.localeCompare(b.name);
-  }), [doc, query, family, projectFilter, jobs, apps]);
-  const searchResults = useMemo(() => query.trim() ? (doc?.repos ?? []).filter(r => !r.hidden && `${r.name} ${r.description ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
+  }), [doc, query, family, projectFilter, projectJobs, projectApps]);
+  const searchResults = useMemo(() => query.trim() ? (doc?.repos ?? []).filter(r => !r.hidden && searchText(r).includes(query.trim().toLowerCase()))
     .map(r => { const name = r.name.toLowerCase(), q = query.trim().toLowerCase(); return { r, rank: name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : 3 }; })
     .sort((a, b) => a.rank - b.rank || a.r.name.length - b.r.name.length).map(x => x.r).slice(0, 8).map(repo => ({ repo, island: (doc?.islands || doc?.families)?.find(f => f.id === repo.family)?.name || repo.family })) : [], [doc, query]);
   const listFamilies = useMemo(() => {
@@ -393,12 +421,11 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
         const target = JSON.parse(saved);
         if (!machines.some(m => m.id === target.machine)) { sessionStorage.removeItem(key); continue; }
         if (machine !== target.machine) { setMachine(target.machine); return; }
-        const repo = doc.repos.find(r => r.id === target.repo);
-        if (repo) { setSelected(repo.id); setProjectTab("work"); setComposer(false); setResume(null); setActivityFocus(null); }
+        if (findProject(target.repo)) { setSelected(target.repo); setProjectTab("work"); setComposer(false); setResume(null); setActivityFocus(null); }
         sessionStorage.removeItem(key);
       } catch { sessionStorage.removeItem(key); }
     }
-  }, [doc, docMachine, machine, machines, openAsked]);
+  }, [doc, docMachine, machine, machines, openAsked, findProject]);
   // Another page asked for one session (a task in AI usage): the session list opens with it chosen.
   const [sessionAsked, setSessionAsked] = useState(0);
   const [sessionFocus, setSessionFocus] = useState<{ key: string; at: number } | null>(null);
@@ -421,10 +448,10 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   }, [onSessions, machine, machines, sessionAsked]);
 
   const home = () => { setSelected(null); setFamily(""); setQuery(""); send("district", { family: null }); };
-  const choose = (repo: Repo, tab: "work" | "repository" = "work") => { setSelected(repo.id); setProjectTab(tab); setComposer(false); setResume(null); setActivityFocus(null); if (!repo.hidden) send("select", { repo: repo.id }); };
+  const choose = (repo: Repo, tab: "work" | "repository" = "work", id = repo.id) => { setSelected(id); setProjectTab(tab); setComposer(false); setResume(null); setActivityFocus(null); if (!repo.hidden) send("select", { repo: repo.id }); };
   // Logo, name and purpose for every project, so any view that names one shows it the same way and can open it.
   const directory = useMemo(() => projectDirectory(doc, machine), [doc, machine]);
-  const openProject = (id: string, focus?: BoardFocus) => { const repo = doc?.repos.find(r => r.id === id); if (!repo) return; choose(repo); if (focus) setActivityFocus({ ...focus, repo: id }); if (view !== "world" && view !== "projects") onSelect("projects"); };
+  const openProject = (id: string, focus?: BoardFocus) => { const repo = findProject(id); if (!repo) return; choose(repo, "work", id); if (focus) setActivityFocus({ ...focus, repo: id }); if (view !== "world" && view !== "projects") onSelect("projects"); };
   const refreshProjects = useCallback(async () => {
     try {
       const fresh = await json<AtlasDoc>(`${prefix}/atlas`);
@@ -473,7 +500,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   const turnCount = turn.ask.length + turn.review.length + turn.push.length + turn.unread.length;
   const placements = useMemo(() => suggestIslands(doc?.repos ?? [], doc?.islands || doc?.families || []), [doc]);
   const projectNames = useMemo(() => new Map((doc?.repos ?? []).map(r => [r.id, r.name])), [doc]);
-  const openFromTurn = (id: string, tab?: "work" | "repository") => { const repo = doc?.repos.find(r => r.id === id); if (repo) choose(repo, tab); };
+  const openFromTurn = (id: string, tab?: "work" | "repository") => { const repo = findProject(id); if (repo) choose(repo, tab, id); };
   async function moveToIsland(island: string, ids: string[]) {
     setBusy(true); setMessage("");
     try {
@@ -500,7 +527,8 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [toolsView, operation, menu]);
-  useEffect(() => { if (ready && selected) send("select", { repo: selected }); }, [ready, selected, send]);
+  const shownProject = project?.id;
+  useEffect(() => { if (ready && shownProject) send("select", { repo: shownProject }); }, [ready, shownProject, send]);
 
   async function act(path: string, body: unknown, success = "Request accepted.") {
     setBusy(true); setMessage("");
@@ -517,8 +545,10 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     } catch (e) { setMessage((e as Error).message); return false; }
     finally { setBusy(false); }
   }
-  const continueSession = (session: Session) => {
-    const repo = session.projects.find(p => p.id === selected) || session.projects.find(p => doc?.repos.some(r => r.id === p.id));
+  const continueSession = (listed: Session) => {
+    // The task runs in the repository the session worked in, not in the project's first one.
+    const session = repoSessions.find(s => s.key === listed.key) ?? listed;
+    const repo = session.projects.find(p => p.id === selected) || session.projects.find(p => leads.get(p.id) === project?.id) || session.projects.find(p => leads.has(p.id));
     if (!repo) return;
     setSelected(repo.id); setProvider(session.provider); setResume(session.id); setComposer(true);
   };
@@ -528,28 +558,38 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     top={<ProjectCategory key={`category-${machine}-${project.id}`} machine={machine} project={project} islands={doc?.islands || doc?.families || []} onChanged={refreshProjects} />}
     actions={<button aria-label={`More actions for ${project.name}`} title="Project actions" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ project, x: r.left, y: r.bottom + 4, inPane: true }); }}><MoreHorizontal size={17} /></button>}
     below={<nav className="cw-pane-tabs" aria-label="Project views"><button aria-pressed={projectTab === "work"} onClick={() => setProjectTab("work")}>Work</button><button aria-pressed={projectTab === "repository"} onClick={() => setProjectTab("repository")} title="Changes, folders, apps and notes">Repo</button><button aria-pressed={projectTab === "architecture"} onClick={() => setProjectTab("architecture")}>Architecture</button><button aria-pressed={projectTab === "timeline"} onClick={() => setProjectTab("timeline")}>Timeline</button></nav>}>
+    {project.members && repository && <div className="cw-repos" role="group" aria-label={`Repositories in ${project.name}`}>{project.members.map(r => <button key={r.id} aria-pressed={r.id === repository.id} title={r.fullName || r.name} onClick={() => setSelected(r.id)}>{r.name}</button>)}</div>}
     {view === "world" && <p className="cw-world-size-note">
       {projectMeasurementText(project, sizeBy)}
       {projectMeasurement(project, sizeBy).value === null && <span> · reference size</span>}
     </p>}
-    {project.hidden && <p className="cw-project-state">{project.hiddenByIsland ? "This island is hidden. Restore it in Manage islands." : "Hidden from the world · restore from the actions menu."}</p>}
-    {projectTab === "repository" ? <RepositoryPane key={`repository-${machine}-${project.id}`} machine={machine} repo={project.id} onClose={() => setSelected(null)} onSelect={setSelected} onChanged={refreshProjects} /> : projectTab === "architecture" ? <ProjectArchitecture key={`architecture-${machine}-${project.id}`} machine={machine} repo={project.id} onJob={setInspectJob} /> : projectTab === "timeline" ? <ProjectInsights machine={machine} repo={project.id} repoUrl={project.url} /> : <ProjectDetail key={`${machine}-${project.id}`} project={project} machine={machine} machineName={machineName} launchApps={doc?.apps || []} sessions={projectSessions} jobs={jobs.filter(j => j.repo === project.id)} app={apps.find(a => a.repo === project.id)} appsChecked={appsChecked} busy={busy} onStart={() => { setComposer(true); setResume(null); }} onClone={() => setOperation({ kind: "clone", repo: project })} onContinue={continueSession} onAction={act} onJob={setInspectJob} onSelect={onSelect} activityFocus={activityFocus?.repo === project.id ? activityFocus : undefined} />}
+    {project.hidden && <p className="cw-project-state">{project.hiddenByIsland ? "This island is hidden. Restore it in Edit islands." : "Hidden from the world · restore from the actions menu."}</p>}
+    {projectTab === "repository" ? <RepositoryPane key={`repository-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} onClose={() => setSelected(null)} onSelect={setSelected} onChanged={refreshProjects} /> : projectTab === "architecture" ? <ProjectArchitecture key={`architecture-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} onJob={setInspectJob} /> : projectTab === "timeline" ? <ProjectInsights key={`timeline-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} repoUrl={repository!.url} /> : <ProjectDetail key={`${machine}-${project.id}`} project={project} repository={repository!} machine={machine} machineName={machineName} launchApps={doc?.apps || []} sessions={projectSessions} jobs={jobs.filter(j => leads.get(j.repo) === project.id)} apps={appsOf(project)} appsChecked={appsChecked} busy={busy} onStart={() => { setComposer(true); setResume(null); }} onClone={() => setOperation({ kind: "clone", repo: repository! })} onContinue={continueSession} onAction={act} onJob={setInspectJob} onSelect={onSelect} activityFocus={activityFocus?.repo === repository!.id ? activityFocus : undefined} />}
   </SidePane>;
   const filters = <div className="cw-project-controls" aria-label="Project visibility">{[["visible", "On the map"], ["focus", "Focus"], ["parked", "Parked"], ["hidden", "Off the map"]].map(([id, label]) => <button key={id} aria-pressed={projectFilter === id} className={projectFilter === id ? "is-active" : ""} onClick={() => { setProjectFilter(id); setFamily(""); setSelected(null); setToolsView(null); send("select", { repo: null }); }}>{label}{id === "hidden" ? ` (${doc?.repos.filter(r => r.hidden).length || 0})` : ""}</button>)}</div>;
-  const closeMenu = (e: ReactMouseEvent) => { const menu = e.currentTarget.closest("details"); if (menu) menu.open = false; };
-  const toolsItems = <div role="menu">
-    <button role="menuitem" onClick={e => { closeMenu(e); setReviewing("categories"); }}>Review categories</button>
-    <button role="menuitem" onClick={e => { closeMenu(e); setOperation({ kind: "islands" }); }}>Manage islands</button>
-    <button role="menuitem" onClick={e => { closeMenu(e); setOperation({ kind: "pull" }); }}>Pull repositories…</button>
-    <button role="menuitem" onClick={e => { closeMenu(e); openTools("changes"); }}>All repository tools</button>
-    {view === "world" && <button role="menuitem" onClick={e => { closeMenu(e); onSelect("projects"); }}>Open the project grid</button>}
-  </div>;
-  const toolsMenu = <details className="cw-tools-menu"><summary><SlidersHorizontal size={14} />Tools</summary>{toolsItems}</details>;
-  // The list panel's header matches a project's: its actions under "…", and expand.
+  const visibleProjects = doc?.repos.filter(r => !r.hidden) || [];
+  const noun = worldStyle === "buildings" ? "island" : "group";
+  const uncommitted = visibleProjects.filter(r => r.sites.some(s => s.dirty)).length, unsorted = visibleProjects.filter(r => !r.organizationReviewed).length;
+  // Each line says what it does and what it is about right now, so nothing here has to be tried to be understood.
+  const toolsItems = <>
+    <MenuGroup name="GitHub">
+      <MenuAction icon={<ArrowDownUp size={16} />} label="Pull and push everything" hint="Look at the whole list first, then sync" onClick={() => setSyncing({})} />
+      <MenuAction icon={<FileDiff size={16} />} label="Uncommitted work" hint={uncommitted ? `Files to commit in ${uncommitted} ${uncommitted === 1 ? "project" : "projects"}` : "Everything is committed"} count={uncommitted} onClick={() => openTools("commit")} />
+    </MenuGroup>
+    <MenuGroup name="Organize">
+      <MenuAction icon={<FolderTree size={16} />} label={`Sort projects into ${noun}s`} hint={unsorted ? `${unsorted} you haven’t checked yet` : "Every project has been checked"} count={unsorted} onClick={() => setReviewing("categories")} />
+      <MenuAction icon={<SlidersHorizontal size={16} />} label={`Edit ${noun}s`} hint={`Rename, add or hide ${noun}s and move projects`} onClick={() => setOperation({ kind: "islands" })} />
+      <MenuAction icon={<Combine size={16} />} label="Combine repositories" hint="Show several as the one project they are" onClick={() => setCombining({})} />
+    </MenuGroup>
+    <MenuGroup name="Look around">
+      <MenuAction icon={<ListChecks size={16} />} label="Everything waiting" hint="To commit, push, pull and review, as one list" onClick={() => openTools("changes")} />
+      {view === "world" && <MenuAction icon={<LayoutGrid size={16} />} label="Project grid" hint="Every project as a card, with filters and sorting" onClick={() => onSelect("projects")} />}
+    </MenuGroup>
+  </>;
+  const toolsMenu = <MenuButton label="More for Projects" trigger={<><SlidersHorizontal size={14} />Tools</>}>{toolsItems}</MenuButton>;
 
   // On this machine's World, the Focus panel holds the priorities; elsewhere the top bar does.
   const focusPanel = view === "world" && machine === "local";
-  const visibleProjects = doc?.repos.filter(r => !r.hidden) || [];
   const flaggedRepos = doc?.repos.filter(r => r.removalReview).length ?? 0;
   // Repository tools open in the side pane beside the map, like a project, not in a dialog over everything.
   const openTools = (view: string) => { setSelected(null); send("select", { repo: null }); setToolsView(view); };
@@ -592,8 +632,8 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     { id: "pull", label: "to pull", count: visibleProjects.filter(r => r.risks?.some(k => k.id === "pull")).length, color: "var(--hangar-primary)" },
     { id: "commit", label: "to commit", count: visibleProjects.filter(r => r.sites.some(s => s.dirty)).length, color: "var(--warn-400)" },
     { id: "prs", label: "PRs", count: visibleProjects.reduce((n,r) => n + (r.openPRs || 0), 0), color: "var(--catA-400)" },
-    { id: "apps", label: "running", count: apps.filter(a => a.running.length && visibleProjects.some(r => r.id === a.repo)).length, color: "var(--ok-400)" },
-  ].map(item => <button key={item.id} style={{ "--chip-color": item.color } as CSSProperties} disabled={!doc} onClick={() => openTools(item.id)}><i aria-hidden="true" /><b>{item.count}</b>{item.label}</button>)}</nav>;
+    { id: "apps", label: "running", count: projectApps.filter(a => a.running.length && visibleProjects.some(r => r.id === a.repo)).length, color: "var(--ok-400)" },
+  ].map(item => <button key={item.id} style={{ "--chip-color": item.color } as CSSProperties} disabled={!doc} onClick={() => openTools(item.id)}><i aria-hidden="true" /><b>{item.count}</b>{item.label}</button>)}<button className="cw-sync-all" disabled={!doc} title="Pull what’s new and push your commits in every project. You see the list first." onClick={() => setSyncing({})}><ArrowDownUp size={13} aria-hidden="true" />Sync all</button></nav>;
 
   return <ProjectDirectoryProvider projects={directory} open={openProject}><section ref={workspace} style={{ "--cw-pane-width": `${paneWidth}%` } as CSSProperties} className={`connected-workspace ${expanded ? "is-expanded" : ""} ${project || toolsView ? "has-project" : ""} ${(project || (view === "sessions" && ((sessionsTab === "activity" && sessionPick) || (sessionsTab === "jobs" && pickedJobRow)))) && paneExpanded ? "is-pane-expanded" : ""} ${exploring ? "is-exploring" : ""}`} aria-label="Connected workspace" hidden={!active}>
     <div className="cw-topbar"><h1>{{ world: "World", projects: "Projects", sessions: "Sessions", machines: "Machines", models: "Models" }[view]}</h1>
@@ -621,8 +661,8 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       codex={codexLauncher === "app" || codexLauncher === "cli" ? codexLauncher : undefined}
       busy={busy}
       onOpen={id => openProject(id)}
-      onNew={(repo, site) => void act("open", { repo, site, with: "codex" },
-        codexLauncher === "cli" ? "Opening Codex in a terminal." : "Opening a new Codex session.")}
+      onNew={(id, site) => { const target = findProject(id); if (target) void act("open", { ...siteTarget(target, site), with: "codex" },
+        codexLauncher === "cli" ? "Opening Codex in a terminal." : "Opening a new Codex session."); }}
       onResume={session => void openSession(session.provider, session.id)}
       onRemove={project => void attention(project, null)}
       onEdit={() => setPickingPriorities(true)} />}
@@ -660,16 +700,16 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
           </div>}
           <div className="cw-map-hint" hidden={!ready || mapControls}>{["galaxy", "constellation", "neural", "fleet"].includes(worldStyle) ? "Drag to orbit · Scroll to zoom · Right-click for actions" : "Drag to pan · Scroll to zoom · Right-click for actions"}</div>
         </div>
-        {view === "world" && (exploring || (!project && !toolsPane)) && <ExplorePanel repos={catalogReady ? doc.repos : undefined} islands={doc?.islands || doc?.families || []} noun={worldStyle === "buildings" ? "island" : "group"}
+        {view === "world" && (exploring || (!project && !toolsPane)) && <ExplorePanel repos={catalogReady ? doc.repos : undefined} islands={doc?.islands || doc?.families || []} noun={noun}
           scope={projectFilter} onScope={setProjectFilter} island={family} onIsland={id => { setFamily(id); send("district", { family: id || null }); }} query={query} onQuery={setQuery}
-          sessions={sessions} turn={turn} jobs={jobs} apps={apps} local={machine === "local"} busy={busy} selected={selected}
+          sessions={sessions} turn={turn} jobs={projectJobs} apps={projectApps} local={machine === "local"} busy={busy} selected={project?.id ?? null}
           full={exploring} onFull={setExploreFull} message={message} onDismiss={() => setMessage("")} menu={toolsItems} width={paneWidth} onWidth={setPaneWidth}
           onOpen={repo => { setToolsView(null); choose(repo); }} onMenu={(repo, x, y) => setMenu({ project: repo, x, y })} onContinue={session => openSession(session.provider, session.id)}
-          onApp={(repo, port) => act("apps", { action: "open", repo: repo.id, port, how: "window" }, `Opening ${repo.name} on :${port}.`)} onAttention={attention}
+          onApp={(repo, port) => act("apps", { action: "open", repo: appsOf(repo).find(a => a.running.some(x => x.port === port))?.repo ?? repo.id, port, how: "window" }, `Opening ${repo.name} on :${port}.`)} onAttention={attention}
           onEditIslands={island => setOperation(island ? { kind: "islands", island } : { kind: "islands" })} onGrid={() => onSelect("projects")} />}
         {view === "world" && (project ? projectPane : toolsPane)}
       </div>
-      {view === "projects" && catalogReady && <div className={`cw-projects${project || toolsView ? " cw-project-list-layout" : ""}`}><div className="cw-project-browser" ref={el => { if (el && el.scrollTop !== gridScroll.current) el.scrollTop = gridScroll.current; }} onScroll={e => { gridScroll.current = e.currentTarget.scrollTop; }}><div className="cw-toolbar">{filters}{actionCounts}</div>{projectFilter !== "hidden" && <YourTurn turn={turn} onSession={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} onProject={openFromTurn} />}<div className="cw-browser-toolbar"><ProjectSearch query={query} setQuery={setQuery} onPick={() => repos[0] && choose(repos[0])} /><span className="cw-muted">{repos.length} {projectFilter === "hidden" ? "projects off the map" : "projects on this map"}</span></div><div className="cw-family-tabs"><button aria-pressed={!family} onClick={() => setFamily("")}>All islands</button>{listFamilies.map(f => <button key={f.id} aria-pressed={family === f.id} onContextMenu={e => { e.preventDefault(); setOperation({ kind: "islands", island: f.id }); }} onClick={() => setFamily(f.id)}>{f.name}<small>{f.repos}</small>{f.id === "uncategorized" && projectFilter !== "hidden" && placements.length > 0 && <i className="cw-tab-dot" title="Hangar can suggest an island for some of these" />}</button>)}</div>{family === "uncategorized" && projectFilter !== "hidden" && <IslandSuggestions groups={placements} names={projectNames} busy={busy} onMove={(island, ids) => void moveToIsland(island, ids)} />}<ProjectGrid repos={repos} islands={doc?.islands || doc?.families || []} machine={machine} jobs={jobs} apps={apps} sessions={sessions} selected={selected} status={gridStatus} setStatus={setGridStatus} sort={gridSort} setSort={setGridSort} onOpen={repo => choose(repo)} onMenu={(repo, x, y) => setMenu({ project: repo, x, y })} />{doc && !repos.length && <p className="cw-empty">No projects match that search.</p>}</div>{project ? projectPane : toolsPane}</div>}
+      {view === "projects" && catalogReady && <div className={`cw-projects${project || toolsView ? " cw-project-list-layout" : ""}`}><div className="cw-project-browser" ref={el => { if (el && el.scrollTop !== gridScroll.current) el.scrollTop = gridScroll.current; }} onScroll={e => { gridScroll.current = e.currentTarget.scrollTop; }}><div className="cw-toolbar">{filters}{actionCounts}</div>{projectFilter !== "hidden" && <YourTurn turn={turn} onSession={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} onProject={openFromTurn} />}<div className="cw-browser-toolbar"><ProjectSearch query={query} setQuery={setQuery} onPick={() => repos[0] && choose(repos[0])} /><span className="cw-muted">{repos.length} {projectFilter === "hidden" ? "projects off the map" : "projects on this map"}</span></div><div className="cw-family-tabs"><button aria-pressed={!family} onClick={() => setFamily("")}>All islands</button>{listFamilies.map(f => <button key={f.id} aria-pressed={family === f.id} onContextMenu={e => { e.preventDefault(); setOperation({ kind: "islands", island: f.id }); }} onClick={() => setFamily(f.id)}>{f.name}<small>{f.repos}</small>{f.id === "uncategorized" && projectFilter !== "hidden" && placements.length > 0 && <i className="cw-tab-dot" title="Hangar can suggest an island for some of these" />}</button>)}</div>{family === "uncategorized" && projectFilter !== "hidden" && <IslandSuggestions groups={placements} names={projectNames} busy={busy} onMove={(island, ids) => void moveToIsland(island, ids)} />}<ProjectGrid repos={repos} islands={doc?.islands || doc?.families || []} machine={machine} jobs={projectJobs} apps={projectApps} sessions={sessions} selected={project?.id ?? null} status={gridStatus} setStatus={setGridStatus} sort={gridSort} setSort={setGridSort} onOpen={repo => choose(repo)} onMenu={(repo, x, y) => setMenu({ project: repo, x, y })} />{doc && !repos.length && <p className="cw-empty">No projects match that search.</p>}</div>{project ? projectPane : toolsPane}</div>}
       {view === "sessions" && <div className="cw-sessions">
         <nav className="cw-family-tabs cw-sessions-tabs" aria-label="Sessions views">
           <button aria-pressed={sessionsTab === "stepback"} onClick={() => setSessionsTab("stepback")}><Undo2 size={15} />Step back</button>
@@ -684,7 +724,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
           {sessionPick && <SidePane className="cw-session-pane" label={sessionPick.session ? "Session details" : "Commit details"} width={paneWidth} onWidth={setPaneWidth}
             expanded={paneExpanded} onExpand={() => setPaneExpanded(v => !v)} onClose={() => { setPaneExpanded(false); setSessionPick(null); }} top={<SessionPaneTop pick={sessionPick} />}>
             <SessionPane key={sessionPick.session || sessionPick.sha || ""} machine={machine} pick={sessionPick} board={board} library={library?.sessions.find(s => s.key === sessionPick.session)}
-              repoUrls={Object.fromEntries((doc?.repos || []).map(r => [r.id, r.url]))} busy={busy} onPick={setSessionPick}
+              repoUrls={Object.fromEntries(flatRepos(doc?.repos || []).map(r => [r.id, r.url]))} busy={busy} onPick={setSessionPick}
               onOpen={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} onContinue={continueSession} />
           </SidePane>}
         </div>}
@@ -697,16 +737,22 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
         </div>}
         {sessionsTab === "stepback" && <StepBack key={`stepback-${machine}`} machine={machine} onOpen={machine === "local" ? s => void openSession(s.provider, s.id) : undefined}
           onSessionsChanged={() => { json<SessionLibraryData>(`${prefix}/sessions/library`).then(receiveLibrary).catch(() => { /* the list refreshes on its next visit */ }); }} onCleanUp={() => setSessionsTab("history")} />}
-        {sessionsTab === "history" && <SessionLibrary key={machine} machine={machine} data={library} error={sessionsError} focus={sessionFocus} onUpdate={receiveLibrary} onContinue={continueSession} onJob={openHandoff} handoffs={handoffs} onOpen={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} />}
+        {sessionsTab === "history" && <SessionLibrary key={machine} machine={machine} data={projectLibrary} error={sessionsError} focus={sessionFocus} onUpdate={receiveLibrary} onContinue={continueSession} onJob={openHandoff} handoffs={handoffs} onOpen={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} />}
       </div>}
     </>
-    {menu && <ProjectContextMenu target={menu} local={machine === "local"} app={apps.find(a => a.repo === menu.project.id)} onApp={body => void act("apps", { repo: menu.project.id, ...body })} onClose={() => setMenu(null)} onOpen={(id, tab) => { const repo = doc?.repos.find(r => r.id === id); if (repo) choose(repo, tab); }} onAttention={(repo, value) => void attention(repo, value)} onFolder={repo => void act("open", { repo, with: "folder" })} />}
+    {menu && <ProjectContextMenu target={menu} local={machine === "local"} apps={(menu.project.members ?? [menu.project]).flatMap(r => apps.find(a => a.repo === r.id) ?? [])} onApp={(repo, body) => void act("apps", { repo, ...body })} onClose={() => setMenu(null)} onOpen={(id, tab) => { const repo = findProject(id); if (repo) choose(repo, tab, id); }} onAttention={(repo, value) => void attention(repo, value)} onFolder={repo => void act("open", { repo, with: "folder" })}
+      onSync={project => setSyncing({ project })} onCombine={project => setCombining({ project: project.id })} />}
+    {syncing && <SyncDialog key={`${machine}-${syncing.project?.id ?? ""}`} machine={machine} machineName={machineName} only={syncing.project?.name}
+      repos={flatRepos(syncing.project ? doc?.repos.filter(r => r.id === syncing.project!.id) ?? [] : visibleProjects).filter(r => r.sites.length).map(r => r.id)}
+      onClose={() => setSyncing(null)} onChanged={() => void refreshProjects()} onOpen={id => openFromTurn(id, "repository")} onUncommitted={() => openTools("commit")} />}
+    {combining && <ProjectCombine key={`${machine}-${combining.project ?? ""}`} machine={machine} projects={doc?.repos || []} start={combining.project} onClose={() => setCombining(null)}
+      onSaved={async (done, id) => { await refreshProjects(); notifyPriorityChange(machine); if (project) setSelected(id); setMessage(done); }} />}
     {removing && <RemoveProjectDialog project={removing} busy={busy} error={removeError} onClose={() => setRemoving(null)} onConfirm={() => void attention(removing, "hidden")} />}
     {reviewing && <ProjectReview key={machine} mode={reviewing} projects={doc?.repos || []} islands={doc?.islands || []}
-      machine={machine} onClose={() => setReviewing(null)} onChanged={refreshProjects} onInspect={id => { const repo = doc?.repos.find(r => r.id === id); if (repo) choose(repo); }} />}
+      machine={machine} onClose={() => setReviewing(null)} onChanged={refreshProjects} onInspect={id => { const repo = findProject(id); if (repo) choose(repo); }} />}
     {pickingPriorities && <ProjectPriorityPicker key={machine} machine={machine} initialScope="projects" onClose={() => setPickingPriorities(false)} />}
     {operation && <WorkspaceOperations key={`${machine}-${operation.kind}-${operation.repo?.id || operation.island || ""}`} panel={operation} machine={machine} machineName={machineName} projects={doc?.repos || []} onClose={() => setOperation(null)} onChanged={refreshProjects} />}
-    {composer && project && <TaskComposer project={project} machine={machine} machineName={machineName} sessions={projectSessions} initialSession={resume} initialProvider={provider} blocked={jobs.some(j => j.repo === project.id && (running(j) || j.state === "unobserved"))} onClose={() => setComposer(false)} onSubmit={async body => { const ok = await act("work", { action: "start", repo: project.id, ...body }); if (ok) { setComposer(false); if (onSessions) setSessionsTab("jobs"); else { enterTab.current = "jobs"; onSelect("sessions"); } } return ok; }} />}
+    {composer && repository && <TaskComposer project={repository} machine={machine} machineName={machineName} sessions={repoSessions.filter(s => !s.archived && s.projects.some(p => p.id === repository.id))} initialSession={resume} initialProvider={provider} blocked={jobs.some(j => j.repo === repository.id && (running(j) || j.state === "unobserved"))} onClose={() => setComposer(false)} onSubmit={async body => { const ok = await act("work", { action: "start", repo: repository.id, ...body }); if (ok) { setComposer(false); if (onSessions) setSessionsTab("jobs"); else { enterTab.current = "jobs"; onSelect("sessions"); } } return ok; }} />}
     {inspectJob && (() => { const job = jobs.find(j => j.id === inspectJob); if (!job) return null; return <JobView job={job} machineName={machineName} onClose={() => setInspectJob(null)}>{jobDetail(job)}</JobView>; })()}
   </section></ProjectDirectoryProvider>;
 }
@@ -737,7 +783,8 @@ function DialogFocus({ onClose }: { onClose: () => void }) {
   return <span ref={ref} hidden />;
 }
 /** What can run in a project and what runs now: open or stop what is running, run what is not. */
-function AppSection({ app, checked, repo, local, busy, onAction }: { app?: Apps; checked: boolean; repo: string; local: boolean; busy: boolean; onAction: (p: string, b: unknown) => Promise<boolean> }) {
+const hasApp = (app: Apps) => app.running.length > 0 || app.apps.some(a => a.targets.some(t => t.ok));
+function AppSection({ app, name, checked, repo, local, busy, onAction }: { app?: Apps; name?: string; checked: boolean; repo: string; local: boolean; busy: boolean; onAction: (p: string, b: unknown) => Promise<boolean> }) {
   const [sure, setSure] = useState<number | null>(null);
   const live = app?.running || [];
   const targets = (app?.apps || []).flatMap(a => a.targets.filter(t => t.ok).map(t => {
@@ -747,7 +794,7 @@ function AppSection({ app, checked, repo, local, busy, onAction }: { app?: Apps;
     return { a, t, job, on };
   })).filter(x => !x.on);
   const blocked = (app?.apps || []).flatMap(a => a.targets.filter(t => !t.ok).map(t => `${t.label}: ${t.why}`));
-  return <><h3>App</h3>
+  return <><h3>App{name && ` · ${name}`}</h3>
     {live.map(x => <div className="cw-app-line" key={x.port}><span className="cw-led is-live" /><b>:{x.port}</b><small>{x.by === "atlas" ? "Started here" : "Started elsewhere"}</small>{local && <span className="cw-app-acts">
       <button className="cw-pill" disabled={busy} onClick={() => onAction("apps", { action: "open", repo, port: x.port, how: "window" })}><AppWindow size={14} />Open</button>
       <button className="cw-pill is-quiet" disabled={busy} title={x.by === "atlas" ? "Stop it" : "Started outside Hangar, maybe by an agent: press again to stop it"} onClick={() => { if (x.by !== "atlas" && sure !== x.port) { setSure(x.port); return; } setSure(null); void onAction("apps", { action: "stop", repo, port: x.port }); }}><Square size={12} />{sure === x.port ? "Stop it?" : "Stop"}</button></span>}</div>)}
@@ -804,7 +851,7 @@ function ProjectSearch({ query, setQuery, onPick, results, onChoose, shortcut }:
 }
 /** The Projects page: a filter by what is going on, a sort, and cards that show what waits, what runs and who worked on it. */
 function ProjectGrid({ repos, islands, machine, jobs, apps, sessions, selected, status, setStatus, sort, setSort, onOpen, onMenu }: {
-  repos: Repo[]; islands: { id: string; name: string }[]; machine: string; jobs: Job[]; apps: Apps[]; sessions: Session[]; selected: string | null;
+  repos: Repo[]; islands: { id: string; name: string }[]; machine: string; jobs: Job[]; apps: Pick<Apps, "repo" | "running">[]; sessions: Session[]; selected: string | null;
   status: GridStatus; setStatus: (s: GridStatus) => void; sort: "attention" | "recent" | "name"; setSort: (s: "attention" | "recent" | "name") => void;
   onOpen: (repo: Repo) => void; onMenu: (repo: Repo, x: number, y: number) => void;
 }) {
@@ -857,16 +904,19 @@ function ProjectGrid({ repos, islands, machine, jobs, apps, sessions, selected, 
     {!shown.length && !!repos.length && <p className="cw-empty">No projects here. <button className="cw-text-button" onClick={() => setStatus("all")}>Show all</button></p>}
   </>;
 }
-function ProjectDetail({ project, machine, machineName, launchApps, sessions, jobs, app, appsChecked, busy, onStart, onClone, onContinue, onAction, onJob, onSelect, activityFocus }: {
-  project: Repo; machine: string; machineName: string; launchApps: LaunchApp[]; sessions: Session[]; jobs: Job[];
-  app?: Apps; appsChecked: boolean; busy: boolean; onStart: () => void; onClone: () => void;
+/** The Work tab: the whole project first (where you left it, its folders, what runs), with new work, commits and links in
+ *  the repository chosen above it when the project has several. */
+function ProjectDetail({ project, repository, machine, machineName, launchApps, sessions, jobs, apps, appsChecked, busy, onStart, onClone, onContinue, onAction, onJob, onSelect, activityFocus }: {
+  project: Repo; repository: Repo; machine: string; machineName: string; launchApps: LaunchApp[]; sessions: Session[]; jobs: Job[];
+  apps: Apps[]; appsChecked: boolean; busy: boolean; onStart: () => void; onClone: () => void;
   onContinue: (session: Session) => void; onAction: (path: string, body: unknown) => Promise<boolean>;
   onJob: (id: string) => void; onSelect: (tab: ConsoleTab) => void; activityFocus?: BoardFocus;
 }) {
   const [handoffPending, setHandoffPending] = useState(false);
   const [handoffNotice, setHandoffNotice] = useState<{ text: string; error?: boolean } | null>(null);
-  const mainSite = mainCheckoutIndex(project.sites);
+  const mainSite = mainCheckoutIndex(repository.sites);
   const local = mainSite >= 0;
+  const several = !!project.members;
   const agents = launchApps.filter(app => app.kind === "agent");
   const agent = machine === "local" && local
     ? agents.find(app => app.id === "codex") ?? agents.find(app => app.id === "claude")
@@ -874,7 +924,7 @@ function ProjectDetail({ project, machine, machineName, launchApps, sessions, jo
   const left = leftOff(project, sessions);
   const session = machine === "local" && left?.session?.canResume ? left.session : undefined;
   const folderMatch = left?.session?.projects.some(match => match.id === project.id && match.evidence === "working-directory");
-  const jobInProgress = jobs.some(job => running(job) || job.state === "unobserved");
+  const jobInProgress = jobs.some(job => job.repo === repository.id && (running(job) || job.state === "unobserved"));
 
   async function handoff(path: "open" | "sessions/resume", body: unknown, label: string) {
     setHandoffPending(true);
@@ -902,21 +952,22 @@ function ProjectDetail({ project, machine, machineName, launchApps, sessions, jo
     </div>}
     {local ? <div className="cw-session-actions">
       {agent && <button className="cw-primary cw-new-session" disabled={busy || handoffPending}
-        title={`Open ${agent.name} ${agent.how === "cli" ? "in a terminal " : ""}in the project’s main folder`}
-        onClick={() => void handoff("open", { repo: project.id, site: mainSite, with: agent.id },
+        title={`Open ${agent.name} ${agent.how === "cli" ? "in a terminal " : ""}in ${several ? `${repository.name}’s` : "the project’s"} main folder`}
+        onClick={() => void handoff("open", { repo: repository.id, site: mainSite, with: agent.id },
           agent.how === "cli" ? `Opening ${agent.name} in a terminal.` : `Opening a new ${agent.name} session.`
-        )}><Plus size={16} aria-hidden="true" />New {agent.name} session</button>}
+        )}><Plus size={16} aria-hidden="true" /><span>New {agent.name} session{several && <small>{repository.name}</small>}</span></button>}
       <button className="cw-background-task" disabled={busy || handoffPending || jobInProgress}
         title={jobInProgress ? "A Hangar job is already running in this project" : undefined}
         onClick={onStart}>Run background task</button>
-    </div> : <div className="cw-clone-prompt"><FolderDown size={18} aria-hidden="true" /><div><b>Not on {machineName} yet</b><small>{project.sites.length ? "Only secondary checkouts are here. Open the machine with the main checkout." : "Clone it to start coding here."}</small></div>{!project.sites.length && project.fullName && <button className="cw-primary" disabled={busy} onClick={onClone}>Clone</button>}</div>}
+    </div> : <div className="cw-clone-prompt"><FolderDown size={18} aria-hidden="true" /><div><b>{several ? `${repository.name} is not` : "Not"} on {machineName} yet</b><small>{repository.sites.length ? "Only secondary checkouts are here. Open the machine with the main checkout." : "Clone it to start coding here."}</small></div>{!repository.sites.length && repository.fullName && <button className="cw-primary" disabled={busy} onClick={onClone}>Clone</button>}</div>}
     {handoffNotice && <p className={`cw-session-notice${handoffNotice.error ? " cw-error" : ""}`} role={handoffNotice.error ? "alert" : "status"}>{handoffNotice.text}</p>}
-    <Checkouts sites={project.sites} />{jobs.filter(running).map(j => <button key={j.id} className="cw-project-row" onClick={() => onJob(j.id)}><Activity size={16} /><span><b>{j.provider} working</b><small>Inspect output</small></span><ArrowRight size={14} /></button>)}<AppSection key={project.id} app={app} checked={appsChecked} repo={project.id} local={machine === "local"} busy={busy} onAction={onAction} /><PlanQuestLink key={`${machine}-${project.id}`} machine={machine} repo={project.id} projectName={project.name} />{machine === "local" && <ProjectMedia key={`media-${project.id}`} repo={project.fullName || project.name} />}{local && <ProjectActivity key={`activity-${machine}-${project.id}-${activityFocus?.end ?? ""}-${activityFocus?.day ?? ""}`} machine={machine} repo={project.id} repoUrl={project.url} end={activityFocus?.end} day={activityFocus?.day} />}<h3>Recent sessions</h3>{sessions.slice(0, 3).map(s => <button className="cw-project-row" key={`${s.provider}-${s.id}`} disabled={!s.canResume || !local || busy} onClick={() => onContinue(s)}><Terminal size={15} /><span><b>{s.provider} · {since(s.updatedAt)}</b><small>{s.summary}</small></span><ArrowRight size={14} /></button>)}{!sessions.length && <p className="cw-muted">No indexed session evidence for this project yet.</p>}<button className="cw-text-button" onClick={() => onSelect("sessions")}>All session history <ArrowRight size={14} /></button>{machine === "local" && local && <button className="cw-text-button" disabled={busy} onClick={() => onAction("open", { repo: project.id, with: "folder" })}>Open project folder <ArrowRight size={14} /></button>}</>;
+    {(project.members ?? [project]).map(r => <Checkouts key={r.id} name={several ? r.name : undefined} sites={r.sites} />)}{jobs.filter(running).map(j => <button key={j.id} className="cw-project-row" onClick={() => onJob(j.id)}><Activity size={16} /><span><b>{j.provider} working</b><small>Inspect output</small></span><ArrowRight size={14} /></button>)}{several && apps.some(hasApp) ? apps.filter(hasApp).map(app => <AppSection key={app.repo} app={app} name={project.members!.find(r => r.id === app.repo)?.name} checked={appsChecked} repo={app.repo} local={machine === "local"} busy={busy} onAction={onAction} />)
+      : <AppSection key={project.id} app={apps[0]} checked={appsChecked} repo={repository.id} local={machine === "local"} busy={busy} onAction={onAction} />}<PlanQuestLink key={`${machine}-${repository.id}`} machine={machine} repo={repository.id} projectName={project.name} />{machine === "local" && <ProjectMedia key={`media-${repository.id}`} repo={repository.fullName || repository.name} />}{local && <ProjectActivity key={`activity-${machine}-${repository.id}-${activityFocus?.end ?? ""}-${activityFocus?.day ?? ""}`} machine={machine} repo={repository.id} repoUrl={repository.url} end={activityFocus?.end} day={activityFocus?.day} />}<h3>Recent sessions</h3>{sessions.slice(0, 3).map(s => <button className="cw-project-row" key={`${s.provider}-${s.id}`} disabled={!s.canResume || !local || busy} onClick={() => onContinue(s)}><Terminal size={15} /><span><b>{s.provider} · {since(s.updatedAt)}</b><small>{s.summary}</small></span><ArrowRight size={14} /></button>)}{!sessions.length && <p className="cw-muted">No indexed session evidence for this project yet.</p>}<button className="cw-text-button" onClick={() => onSelect("sessions")}>All session history <ArrowRight size={14} /></button>{machine === "local" && local && <button className="cw-text-button" disabled={busy} onClick={() => onAction("open", { repo: repository.id, with: "folder" })}>Open {several ? `the ${repository.name}` : "project"} folder <ArrowRight size={14} /></button>}</>;
 }
 
 /** Where the project's code sits on this machine, in plain words: the main folder first, spare worktrees folded together. */
-function Checkouts({ sites }: { sites: Site[] }) {
-  if (!sites.length) return null;
+function Checkouts({ sites, name }: { sites: Site[]; name?: string }) {
+  if (!sites.length) return name ? <><h3>{name}</h3><p className="cw-muted">Only on GitHub.</p></> : null;
   const state = (s: Site) => [s.dirty ? `${s.dirty} ${s.dirty === 1 ? "file" : "files"} changed` : "", s.ahead ? `${s.ahead} ${s.ahead === 1 ? "commit" : "commits"} not on GitHub` : "", s.behind ? `${s.behind} new on GitHub` : ""].filter(Boolean).join(" · ") || "Up to date";
   const folder = (s: Site) => s.rel.split(/[\\/]/).filter(Boolean).pop() || s.rel;
   const kind: Record<string, string> = { canonical: "Main folder", orphan: "Local-only folder", vendor: "Your clone of their repo", worktree: "Worktree", copy: "Copy", release: "Release folder", derived: "Derived folder", submodule: "Submodule" };
@@ -924,7 +975,7 @@ function Checkouts({ sites }: { sites: Site[] }) {
   const row = (s: Site, i: number) => <div key={i}><b>{isMain(s) ? s.branch || "No branch" : folder(s)}<small>{kind[s.role] || s.role}{isMain(s) ? "" : ` · ${s.branch || "no branch"}`}</small></b><span className={s.dirty || s.ahead ? "has-work" : ""}>{state(s)}</span></div>;
   const main = sites.filter(isMain), busy = sites.filter(s => !isMain(s) && (s.dirty || s.ahead)), spare = sites.filter(s => !isMain(s) && !s.dirty && !s.ahead);
   const spareLabel = spare.every(s => s.role === "worktree") ? `${spare.length} spare ${spare.length === 1 ? "worktree" : "worktrees"} · nothing in ${spare.length === 1 ? "it" : "them"}` : `${spare.length} other ${spare.length === 1 ? "folder" : "folders"} · nothing new in ${spare.length === 1 ? "it" : "them"}`;
-  return <><div className="cw-facts">{main.map(row)}{busy.map(row)}</div>
+  return <>{name && <h3>{name}</h3>}<div className="cw-facts">{main.map(row)}{busy.map(row)}</div>
     {spare.length > 0 && <details className="cw-spare-worktrees"><summary>{spareLabel}</summary><div className="cw-facts">{spare.map(row)}</div></details>}
     {sites.some(s => s.ahead || s.behind) && <p className="cw-tiny">Compared with GitHub at the last fetch.</p>}</>;
 }
