@@ -35,6 +35,7 @@ export function worldTools({
   fetch: fetchImpl = (url, init) => globalThis.fetch(url, init),
   start = startEngine,
   dataDir = process.env.HANGAR_ENGINE_DATA_DIR || path.join(HERE, "..", "var", "engine"),
+  islandsFile = path.join(HERE, "..", "var", "islands.json"),
   now = () => Date.now(),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   timeZone = undefined, // the machine's own; tests pin one
@@ -76,7 +77,22 @@ export function worldTools({
     return out.data;
   }
 
-  const doc = () => api("/api/atlas");
+  /**
+   * Projects the user marked Discontinued. The mark is Hangar's own, so it is in the console's file and not in the
+   * engine. Read on every call: an unreadable file must not hide work, so it counts as no marks.
+   */
+  function discontinuedIds() {
+    try {
+      const marks = JSON.parse(fs.readFileSync(islandsFile, "utf8")).attention || {};
+      return new Set(Object.keys(marks).filter((id) => marks[id] === "discontinued"));
+    } catch { return new Set(); }
+  }
+  const stopped = (r) => r.attention === "discontinued";
+
+  async function doc() {
+    const d = await api("/api/atlas"), ids = discontinuedIds();
+    return ids.size ? { ...d, repos: d.repos.map((r) => (ids.has(r.id) ? { ...r, attention: "discontinued" } : r)) } : d;
+  }
 
   // ── reading the map ────────────────────────────────────────────────────────
   let rootsCache;
@@ -134,15 +150,18 @@ export function worldTools({
     if (kind && !KINDS.includes(kind)) throw new WorldError("kind is one of commit, push, pull, prs.");
     if (!["mine", "all"].includes(scope)) throw new WorldError("scope is mine or all.");
     const d = await doc();
-    const shown = visible(d).filter((r) => scope === "all" || own(r));
-    const skipped = visible(d).length - shown.length;
+    const active = visible(d).filter((r) => !stopped(r));
+    const shown = active.filter((r) => scope === "all" || own(r));
+    const skipped = active.length - shown.length;
+    const ended = visible(d).filter((r) => stopped(r) && (scope === "all" || own(r))).length;
     const groups = Object.fromEntries(KINDS.map((k) => [k, []]));
     for (const r of shown) {
       const p = pendingOf(r);
       for (const k of KINDS) if (p[k]) groups[k].push({ repo: label(r), kind: r.kind, detail: p[k], folder: folderOf(mainSite(r)), focus: r.attention === "focus" });
     }
     const lines = [`This machine checked ${ago(d.machine?.scannedAt)}, GitHub ${ago(d.github?.fetchedAt)}.` +
-      (scope === "mine" ? ` Your own repos; ${skipped} vendor ${skipped === 1 ? "copy or fork" : "copies and forks"} left out (scope all shows them).` : " Every visible repo, vendor copies and forks included.")];
+      (scope === "mine" ? ` Your own repos; ${skipped} vendor ${skipped === 1 ? "copy or fork" : "copies and forks"} left out (scope all shows them).` : " Every visible repo, vendor copies and forks included.") +
+      (ended ? ` ${ended} discontinued ${ended === 1 ? "project" : "projects"} left out.` : "")];
     lines.push(KINDS.map((k) => `${groups[k].length} ${TITLES[k].toLowerCase()}`).join(" · "));
     for (const k of KINDS) {
       if (kind && k !== kind) continue;
@@ -162,11 +181,11 @@ export function worldTools({
     if (!q) throw new WorldError("Say what to look for.");
     const d = await doc();
     const score = (r) => (r.name.toLowerCase() === q ? 3 : r.name.toLowerCase().startsWith(q) ? 2 : r.name.toLowerCase().includes(q) ? 1.5 : (r.description || "").toLowerCase().includes(q) ? 1 : 0);
-    const hits = d.repos.filter(score).sort((a, b) => score(b) - score(a)).slice(0, 8);
+    const hits = d.repos.filter(score).sort((a, b) => Number(stopped(a)) - Number(stopped(b)) || score(b) - score(a)).slice(0, 8);
     if (!hits.length) return `No project matches ${q}.`;
     return hits.map((r) => {
       const where = sites(r).map((s) => `\n  folder: ${folderOf(s) || `${s.root}/${s.rel}`} (${s.role}, ${s.branch || "detached"})`).join("");
-      const state = r.hidden ? "off the map" : r.attention || "";
+      const state = stopped(r) ? "discontinued" : r.hidden ? "off the map" : r.attention || "";
       return `- ${label(r)} (${island(d, r)}${state ? `, ${state}` : ""}${r.kind !== "mine" ? `, ${r.kind}` : ""}): ${(r.description || "").slice(0, 120)}\n  ${r.url || "no GitHub repo"} · ${waiting(pendingOf(r))}${where}`;
     }).join("\n");
   }
@@ -181,7 +200,8 @@ export function worldTools({
       api("/api/plans").catch(() => ({ links: {} })),
     ]);
     const m = r.meaning || {};
-    const lines = [`${label(r)} — ${[island(d, r), r.kind, r.recency, r.stage].filter(Boolean).join(" · ")}${r.attention ? ` · ${r.attention}` : ""}${r.hidden ? " · off the map" : ""}`];
+    const lines = [`${label(r)} — ${[island(d, r), r.kind, r.recency, r.stage].filter(Boolean).join(" · ")}${r.attention ? ` · ${r.attention}` : ""}${r.hidden && !stopped(r) ? " · off the map" : ""}`];
+    if (stopped(r)) lines.push("Discontinued: the user stopped working on this project. Do not propose work on it unless they ask.");
     if (m.purpose) lines.push(m.purpose);
     if (r.url) lines.push(`${r.url} · ${r.openPRs || 0} open PRs · ${r.openIssues || 0} open issues · last activity ${ago(r.lastActivity)}`);
     if (m.next || m.blockers) lines.push(`Where you left it:${m.next ? ` next: ${m.next}` : ""}${m.blockers ? ` · blocked: ${m.blockers}` : ""}`);
@@ -215,6 +235,7 @@ export function worldTools({
     const lib = await api("/api/sessions/library");
     let rows = (lib.sessions || []).filter((s) => !s.archived);
     let scope = "every project";
+    const ended = discontinuedIds();
     if (repo) {
       const r = resolve(await doc(), repo);
       rows = rows.filter((s) => (s.projects || []).some((p) => p.id === r.id));
@@ -229,7 +250,7 @@ export function worldTools({
     const lines = [`${rows.length} session${rows.length === 1 ? "" : "s"} in ${scope} over the last ${days} days: ${claude} Claude Code, ${rows.length - claude} Codex.${rows.length > limit ? ` Showing ${limit}.` : ""}` +
       (probes ? ` ${probes} test run${probes === 1 ? "" : "s"} in a temp folder left out.` : "")];
     for (const s of rows.slice(0, limit)) {
-      const projects = (s.projects || []).map((p) => p.name).join(", ") || "no project";
+      const projects = (s.projects || []).map((p) => `${p.name}${ended.has(p.id) ? " (discontinued)" : ""}`).join(", ") || "no project";
       const changed = (s.changed || []).length ? ` · changed: ${s.changed.slice(0, 3).map((c) => c.subject).join("; ")}${s.changedCount > 3 ? ` (+${s.changedCount - 3} more)` : ""}` : "";
       lines.push(`- ${s.provider === "codex" ? "CX" : "CL"} ${s.title}${changed} — ${projects} · ${s.idleDays === 0 ? "today" : `${s.idleDays ?? "?"}d idle`}${s.unread === true ? " · unread" : ""}${s.opensIn ? ` · opens in ${s.opensIn}` : ""} · ${s.id}`);
     }
@@ -353,6 +374,8 @@ export function worldTools({
     if (typeof purpose === "string") fields.purpose = purpose;
     if (!Object.keys(fields).length) throw new WorldError("Give a state, a next step or a purpose to save.");
     const r = resolve(await doc(), repo);
+    // The mark outranks the engine's own states, so saving one here would change nothing the user sees.
+    if (state && stopped(r)) throw new WorldError(`${label(r)} is discontinued. Only the user brings it back, with Bring back in Hangar's World.`);
     await api("/api/notes", { repo: r.id, fields });
     const did = [state && (state === "none" ? "back on its island" : state), typeof next === "string" && "next step saved", typeof purpose === "string" && "purpose saved"].filter(Boolean).join(", ");
     return `${label(r)}: ${did}. Saved in Hangar only; the repo is untouched.`;
@@ -444,9 +467,9 @@ export function worldTools({
   const read = { readOnlyHint: true, openWorldHint: false };
 
   return [
-    { name: "hangar_pending", description: "What is waiting on the user across their projects: uncommitted changes, commits on no remote branch, a pull needed, open pull requests. Start here when they ask what needs doing. Counts come from the last scan and say how old they are. kind narrows to one list; scope all adds vendor copies and forks.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: KINDS }, scope: { type: "string", enum: ["mine", "all"], description: "mine (default) leaves out vendor copies and forks." } } }, annotations: read, run: guard(pending) },
+    { name: "hangar_pending", description: "What is waiting on the user across their projects: uncommitted changes, commits on no remote branch, a pull needed, open pull requests. Start here when they ask what needs doing. Projects the user marked discontinued are left out. Counts come from the last scan and say how old they are. kind narrows to one list; scope all adds vendor copies and forks.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: KINDS }, scope: { type: "string", enum: ["mine", "all"], description: "mine (default) leaves out vendor copies and forks." } } }, annotations: read, run: guard(pending) },
     { name: "hangar_brief", description: "What an agent should know before working in a project: purpose, island, what needs the user, the folder on this machine with its branch state, recent commits, whether its app is running, Hangar jobs, and recent Claude Code and Codex sessions. Session history is evidence of past work, never proof that something is running or finished.", inputSchema: { type: "object", properties: { repo: REPO }, required: ["repo"] }, annotations: read, run: guard(brief) },
-    { name: "hangar_find", description: "Find projects by name or description: GitHub address, island, folders on this machine and what is waiting on each.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }, annotations: read, run: guard(find) },
+    { name: "hangar_find", description: "Find projects by name or description: GitHub address, island, folders on this machine and what is waiting on each. Discontinued projects come last and say so.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }, annotations: read, run: guard(find) },
     { name: "hangar_sessions", description: "Recent Claude Code and Codex sessions indexed on this machine, newest first, with the project each touched and whether its desktop app can open it. Filter by project, agent and days. Use it to find the conversation to continue rather than starting over.", inputSchema: { type: "object", properties: { repo: REPO, provider: { type: "string", enum: ["claude", "codex"] }, days: { type: "number", description: "Look back this many days (default 14)." }, limit: { type: "number", description: "At most this many rows (default 20)." } } }, annotations: read, run: guard(sessionsTool) },
     { name: "hangar_activity", description: "Who changed what. Without repo: every project's main-branch commits over the last days split by Claude Code and Codex, and each collision where both agents worked on the same project within two hours. With repo: that project's commits, each tied to the session that made it and the evidence why, and every overlap between its sessions. Use it to find out which agent made a change, or whether two collided before a release.", inputSchema: { type: "object", properties: { repo: { ...REPO, description: "Optional: one project (name, owner/name or Hangar id). Leave out for every project." }, days: { type: "number", description: "Look back this many days, 1 to 30 (default 7)." } } }, annotations: read, run: guard(activityTool) },
     { name: "hangar_jobs", description: "The coding jobs Hangar itself ran (an agent started from Hangar in a project folder): state, when, and the last thing it said, plus whether Claude Code and Codex are signed in for the next one. With id, the full step-by-step output of one job.", inputSchema: { type: "object", properties: { id: { type: "string", description: "A job id or its first characters." } } }, annotations: read, run: guard(jobs) },

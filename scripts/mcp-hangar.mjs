@@ -694,19 +694,21 @@ function describeProduct(p, full) {
 }
 
 async function productsTool({ product, refresh } = {}) {
-  const { error, res } = await consoleFetch(`/api/products?wait=1${refresh ? "&refresh=1" : ""}`, {}, 240_000);
+  const { error, res } = await consoleFetch(`/api/products?wait=1&active=1${refresh ? "&refresh=1" : ""}`, {}, 240_000);
   if (error) return fail(error);
   const r = await res.json().catch(() => ({}));
   if (!res.ok) return fail(r.error ?? `The console answered ${res.status}.`);
   const a = r.sources.analytics;
   const people = r.totals.usersWeek != null ? `${r.totals.usersWeek} people` : `people unknown (${a.message ?? "Analytics not read"}${a.command ? ` The user can run: ${a.command}` : ""}${a.link ? ` ${a.link}` : ""})`;
   const broken = ["vercel", "github"].filter((k) => !r.sources[k].ok).map((k) => `${k} failed: ${r.sources[k].message}`);
+  const ended = r.discontinued ?? [];
+  if (!r.discontinued) broken.push("Could not check which products are discontinued, so some listed here may be.");
   if (product) {
-    const q = String(product).toLowerCase();
-    const p = r.products.find((x) => x.id === q || x.name.toLowerCase() === q || x.domain === q)
-      ?? r.products.find((x) => x.name.toLowerCase().includes(q) || x.repos.some((repo) => repo.toLowerCase().endsWith(`/${q}`)));
+    const q = String(product).toLowerCase(), every = [...r.products, ...ended];
+    const p = every.find((x) => x.id === q || x.name.toLowerCase() === q || x.domain === q)
+      ?? every.find((x) => x.name.toLowerCase().includes(q) || x.repos.some((repo) => repo.toLowerCase().endsWith(`/${q}`)));
     if (!p) return fail(`No product matches "${product}". Products: ${r.products.map((x) => x.id).join(", ")}`);
-    return ok(`${describeProduct(p, true)}\n(read ${ago(r.generatedAt)} ago${broken.length ? `; ${broken.join("; ")}` : ""})`);
+    return ok(`${ended.includes(p) ? "Discontinued: the user stopped working on this product. Do not propose work on it unless they ask.\n" : ""}${describeProduct(p, true)}\n(read ${ago(r.generatedAt)} ago${broken.length ? `; ${broken.join("; ")}` : ""})`);
   }
   const lines = [
     `Products, read ${ago(r.generatedAt)} ago from GitHub, Vercel and Google Analytics. This week: ${r.totals.feedbackWeek} new feedback reports (${r.totals.feedbackOpen} open in all), ${r.totals.releasesWeek} releases, ${r.totals.failedWeek} failed builds, ${people}.`,
@@ -719,6 +721,7 @@ async function productsTool({ product, refresh } = {}) {
     ...r.inbox.slice(0, 12).map((i) => `- ${ago(i.at)} ago, ${r.products.find((p) => p.id === i.product)?.name ?? i.product}: ${i.title} ${i.url}`),
     "",
     `Others: ${r.products.filter((p) => !p.attention).map((p) => p.id).join(", ")}. Pass product for one product's detail.`,
+    ...(ended.length ? [`Discontinued, left out of everything above: ${ended.map((p) => p.id).join(", ")}.`] : []),
   ];
   return ok(lines.join("\n"));
 }
@@ -732,7 +735,7 @@ const TOOLS = [
   {
     name: "hangar_products",
     description:
-      "Every app the user ships, as people see it: new feedback reports (GitHub issues labelled feedback, from each app's own repository and the shared inbox), people this week (Google Analytics), and releases and failed builds (Vercel). Use it when the user asks what users are saying, what broke, which product needs attention, or where an app's feedback goes. Without product: the week across all products, the ones that need attention and the newest reports. With product (id, name, domain or repository): that product's sites, where its reports land, its latest reports, last release and Analytics properties. Read-only; cached for an hour, refresh reads again (up to a minute).",
+      "Every app the user ships, as people see it: new feedback reports (GitHub issues labelled feedback, from each app's own repository and the shared inbox), people this week (Google Analytics), and releases and failed builds (Vercel). Use it when the user asks what users are saying, what broke, which product needs attention, or where an app's feedback goes. Without product: the week across all products, the ones that need attention and the newest reports. With product (id, name, domain or repository): that product's sites, where its reports land, its latest reports, last release and Analytics properties. Discontinued products are left out of the week and named at the end. Read-only; cached for an hour, refresh reads again (up to a minute).",
     inputSchema: { type: "object", properties: { product: { type: "string", description: "Optional: a product id, name, domain or repository name." }, refresh: { type: "boolean", description: "Read GitHub, Vercel and Google Analytics again instead of the last hour's report." } } },
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: productsTool,

@@ -113,9 +113,10 @@ async function engine(t) {
   await writeFile(join(dataDir, "roots.json"), JSON.stringify({ roots: { CODE: join(dataDir, "Code") } }));
   t.after(async () => { server.close(); await rm(dataDir, { recursive: true, force: true }); });
   const starts = [];
-  const tools = worldTools({ engine: `http://127.0.0.1:${server.address().port}`, dataDir, now: () => NOW, start: () => starts.push(1), sleep: async () => {}, timeZone: "Asia/Qatar" });
+  const islandsFile = join(dataDir, "islands.json");
+  const tools = worldTools({ islandsFile, engine: `http://127.0.0.1:${server.address().port}`, dataDir, now: () => NOW, start: () => starts.push(1), sleep: async () => {}, timeZone: "Asia/Qatar" });
   const call = (name, args) => tools.find((x) => x.name === name).run(args);
-  return { tools, call, posts, starts, dataDir };
+  return { tools, call, posts, starts, dataDir, islandsFile };
 }
 
 test("every world tool has a schema, a description and no engine secrets in its description", async (t) => {
@@ -305,4 +306,21 @@ test("a dead engine is started once, then reported plainly when it still does no
   assert.equal(starts.length, 1);
   await tools.find((x) => x.name === "hangar_jobs").run({});
   assert.equal(starts.length, 1, "the engine is started at most once per helper");
+});
+
+test("a discontinued project leaves what is waiting, and says so when asked for", async (t) => {
+  const { call, posts, islandsFile } = await engine(t);
+  await writeFile(islandsFile, JSON.stringify({ version: 1, attention: { R1: "discontinued", R4: "focus" } }));
+  const { text } = await call("hangar_pending", {});
+  assert.doesNotMatch(text, /football-ai-lab/);
+  assert.match(text, /1 discontinued project left out/);
+  assert.match(text, /alibad\/hypotheses: 9 open/);
+  assert.match((await call("hangar_find", { query: "foot" })).text, /AI lab, discontinued/);
+  assert.match((await call("hangar_brief", { repo: "football-ai-lab" })).text, /Discontinued: the user stopped working/);
+  assert.match((await call("hangar_sessions", {})).text, /football-ai-lab \(discontinued\)/);
+  assert.match((await call("hangar_note", { repo: "football-ai-lab", state: "focus" })).error, /is discontinued/);
+  assert.equal(posts.length, 0);
+  // A broken file must never hide work.
+  await writeFile(islandsFile, "{");
+  assert.match((await call("hangar_pending", {})).text, /football-ai-lab: 18 uncommitted/);
 });

@@ -294,6 +294,10 @@ found".
 Hangar. Besides the local AI stack it exposes the project world, read from the
 bundled engine on loopback (`HANGAR_ENGINE_URL` overrides `127.0.0.1:7789`):
 
+A project or product you marked Discontinued is left out of `hangar_pending` and
+`hangar_products`. Asked for by name it still answers, and says it is discontinued.
+An agent cannot bring it back; that stays with you.
+
 | Tool | Answers |
 | --- | --- |
 | `hangar_pending` | What is waiting on you: uncommitted, not pushed, a pull needed, open pull requests. Your own repos by default; `scope: all` adds vendor copies and forks. |
