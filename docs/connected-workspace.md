@@ -294,9 +294,10 @@ found".
 Hangar. Besides the local AI stack it exposes the project world, read from the
 bundled engine on loopback (`HANGAR_ENGINE_URL` overrides `127.0.0.1:7789`):
 
-A project or product you marked Discontinued is left out of `hangar_pending` and
-`hangar_products`. Asked for by name it still answers, and says it is discontinued.
-An agent cannot bring it back; that stays with you.
+What you chose in World counts here too. A project you took off the map, one on an
+island you hid, or one you marked Discontinued is left out of `hangar_pending`;
+discontinued products are left out of `hangar_products`. Asked for by name they still
+answer, and say so. An agent cannot bring them back; that stays with you.
 
 | Tool | Answers |
 | --- | --- |

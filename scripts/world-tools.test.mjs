@@ -5,6 +5,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { worldTools } from "./world-tools.mjs";
+import { createIslandStore } from "../src/lib/islands.ts";
+import { flatRepos } from "../src/lib/project-groups.ts";
 
 const NOW = Date.parse("2026-10-25T20:00:00Z");
 const at = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -313,7 +315,7 @@ test("a discontinued project leaves what is waiting, and says so when asked for"
   await writeFile(islandsFile, JSON.stringify({ version: 1, attention: { R1: "discontinued", R4: "focus" } }));
   const { text } = await call("hangar_pending", {});
   assert.doesNotMatch(text, /football-ai-lab/);
-  assert.match(text, /1 discontinued project left out/);
+  assert.match(text, /Also left out: 1 discontinued, 1 off the map\./);
   assert.match(text, /alibad\/hypotheses: 9 open/);
   assert.match((await call("hangar_find", { query: "foot" })).text, /AI lab, discontinued/);
   assert.match((await call("hangar_brief", { repo: "football-ai-lab" })).text, /Discontinued: the user stopped working/);
@@ -323,4 +325,23 @@ test("a discontinued project leaves what is waiting, and says so when asked for"
   // A broken file must never hide work.
   await writeFile(islandsFile, "{");
   assert.match((await call("hangar_pending", {})).text, /football-ai-lab: 18 uncommitted/);
+});
+
+test("projects off the map in World are off it for agents, whatever put them there", async (t) => {
+  const { call, posts, islandsFile } = await engine(t);
+  const seen = async () => (await call("hangar_pending", { scope: "all" })).text;
+  const prefs = { version: 1, custom: { side: "Side" }, hidden: { side: true }, assignments: { R2: "side" }, projectVisibility: { R1: true, R3: false } };
+  await writeFile(islandsFile, JSON.stringify(prefs));
+  const text = await seen();
+  assert.doesNotMatch(text, /football-ai-lab|ComfyUI/);   // hidden itself; on a hidden island
+  assert.match(text, /secret-thing: 3 open/);             // hidden in the engine, put back on the map in World
+  assert.match(text, /Also left out: 2 off the map\./);
+  // The same answer as World itself.
+  const world = flatRepos((await createIslandStore(islandsFile).apply(structuredClone(DOC))).repos);
+  for (const r of world.filter((r) => r.risks.length || r.openPRs)) assert.equal(text.includes(`- ${r.fullName}`), !r.hidden, r.name);
+  assert.match((await call("hangar_brief", { repo: "football-ai-lab" })).text, /Off the map: the user took this project out/);
+  assert.match((await call("hangar_note", { repo: "football-ai-lab", state: "none" })).error, /off the map in Hangar's World, and that choice wins/);
+  assert.match((await call("hangar_note", { repo: "ComfyUI", state: "focus" })).error, /island the user hid/);
+  assert.equal(posts.length, 0);
+  assert.equal((await call("hangar_note", { repo: "football-ai-lab", next: "Ship it" })).error, undefined);
 });
