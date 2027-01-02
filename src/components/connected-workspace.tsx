@@ -15,7 +15,8 @@ import { mapPalette } from "@/lib/map-palette";
 import ProjectReview from "./project-review";
 import ProjectPriorityPicker from "./project-priority-picker";
 import FocusProjects from "./focus-projects";
-import { notifyPriorityChange, watchPriorityChanges } from "@/lib/project-priorities";
+import { inScope } from "@/lib/explore";
+import { notifyPriorityChange, savePriority, watchPriorityChanges } from "@/lib/project-priorities";
 import ProjectCategory from "./project-category";
 import { SearchPicker } from "./ui/search-picker";
 import HangarLoading from "./hangar-loading";
@@ -389,7 +390,9 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
   useEffect(() => { if (ready) send("work", { jobs: liveError ? [] : projectJobs.filter(running).map(j => ({ id: j.id, repo: j.repo, provider: j.provider, state: j.state })) }); }, [ready, projectJobs, liveError, send]);
   useEffect(() => { setComposer(false); setResume(null); setMessage(""); setInspectJob(null); setSelected(null); setFamily(""); setQuery(""); }, [machine]);
 
-  const repos = useMemo(() => (doc?.repos ?? []).filter(r => (projectFilter === "hidden" ? !!r.hidden : !r.hidden && (projectFilter === "visible" || r.attention === projectFilter)) && (!family || r.family === family) && searchText(r).includes(query.toLowerCase())).sort((a, b) => {
+  // Off the map and Discontinued list what is not on the map.
+  const away = projectFilter === "hidden" || projectFilter === "discontinued";
+  const repos = useMemo(() => (doc?.repos ?? []).filter(r => inScope(r, projectFilter) && (!family || r.family === family) && searchText(r).includes(query.toLowerCase())).sort((a, b) => {
     const score = (r: Repo) => projectJobs.some(j => j.repo === r.id && running(j)) ? 3 : projectApps.some(a => a.repo === r.id && a.running.length) ? 2 : needsYou(r) ? 1 : 0;
     return score(b) - score(a) || a.name.localeCompare(b.name);
   }), [doc, query, family, projectFilter, projectJobs, projectApps]);
@@ -397,11 +400,11 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     .map(r => { const name = r.name.toLowerCase(), q = query.trim().toLowerCase(); return { r, rank: name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : 3 }; })
     .sort((a, b) => a.rank - b.rank || a.r.name.length - b.r.name.length).map(x => x.r).slice(0, 8).map(repo => ({ repo, island: (doc?.islands || doc?.families)?.find(f => f.id === repo.family)?.name || repo.family })) : [], [doc, query]);
   const listFamilies = useMemo(() => {
-    if (projectFilter !== "hidden") return doc?.families || [];
+    if (!away) return doc?.families || [];
     const counts = new Map<string, number>();
-    for (const repo of doc?.repos || []) if (repo.hidden) counts.set(repo.family, (counts.get(repo.family) || 0) + 1);
+    for (const repo of doc?.repos || []) if (inScope(repo, projectFilter)) counts.set(repo.family, (counts.get(repo.family) || 0) + 1);
     return (doc?.islands || doc?.families || []).filter(f => counts.has(f.id)).map(f => ({ ...f, repos: counts.get(f.id)! }));
-  }, [doc, projectFilter]);
+  }, [doc, projectFilter, away]);
   useEffect(() => {
     if (ready) send("filter", { repos: query || family || projectFilter !== "visible" ? repos.map(r => r.id) : null });
   }, [ready, query, family, projectFilter, repos, send]);
@@ -481,11 +484,17 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [active, doc, prefix, refreshProjects]);
-  async function attention(repo: ProjectChoice, value: "focus" | "parked" | "hidden" | null) {
+  async function attention(repo: ProjectChoice, value: "focus" | "parked" | "hidden" | "discontinued" | null) {
     if (repo.hiddenByIsland) { setOperation({ kind: "islands", island: repo.hiddenByIsland }); return false; }
     if (value === "hidden" && !removing) { setRemoveError(""); setRemoving(repo); return false; }
     setBusy(true); setRemoveError("");
     try {
+      if (value === "discontinued" || (value === null && repo.attention === "discontinued")) {
+        await savePriority(machine, [repo.id], [], value);
+        if (value) setSelected(null);
+        setMessage(value ? `${repo.name} is discontinued. Find it under Discontinued.` : `${repo.name} is back on the map.`);
+        return true;
+      }
       const fields = value === "hidden" ? { hidden: true } : value === null && repo.hidden ? { hidden: false } : { focus: value === "focus", parked: value === "parked" };
       await json(`${prefix}/notes`, { repo: repo.id, fields });
       if (value === "hidden") setSelected(null);
@@ -563,10 +572,10 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
       {projectMeasurementText(project, sizeBy)}
       {projectMeasurement(project, sizeBy).value === null && <span> · reference size</span>}
     </p>}
-    {project.hidden && <p className="cw-project-state">{project.hiddenByIsland ? "This island is hidden. Restore it in Edit islands." : "Hidden from the world · restore from the actions menu."}</p>}
+    {project.hidden && <p className="cw-project-state">{project.attention === "discontinued" ? "Discontinued · bring it back from the actions menu." : project.hiddenByIsland ? "This island is hidden. Restore it in Edit islands." : "Hidden from the world · restore from the actions menu."}</p>}
     {projectTab === "repository" ? <RepositoryPane key={`repository-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} onClose={() => setSelected(null)} onSelect={setSelected} onChanged={refreshProjects} /> : projectTab === "architecture" ? <ProjectArchitecture key={`architecture-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} onJob={setInspectJob} /> : projectTab === "timeline" ? <ProjectInsights key={`timeline-${machine}-${repository!.id}`} machine={machine} repo={repository!.id} repoUrl={repository!.url} /> : <ProjectDetail key={`${machine}-${project.id}`} project={project} repository={repository!} machine={machine} machineName={machineName} launchApps={doc?.apps || []} sessions={projectSessions} jobs={jobs.filter(j => leads.get(j.repo) === project.id)} apps={appsOf(project)} appsChecked={appsChecked} busy={busy} onStart={() => { setComposer(true); setResume(null); }} onClone={() => setOperation({ kind: "clone", repo: repository! })} onContinue={continueSession} onAction={act} onJob={setInspectJob} onSelect={onSelect} activityFocus={activityFocus?.repo === repository!.id ? activityFocus : undefined} />}
   </SidePane>;
-  const filters = <div className="cw-project-controls" aria-label="Project visibility">{[["visible", "On the map"], ["focus", "Focus"], ["parked", "Parked"], ["hidden", "Off the map"]].map(([id, label]) => <button key={id} aria-pressed={projectFilter === id} className={projectFilter === id ? "is-active" : ""} onClick={() => { setProjectFilter(id); setFamily(""); setSelected(null); setToolsView(null); send("select", { repo: null }); }}>{label}{id === "hidden" ? ` (${doc?.repos.filter(r => r.hidden).length || 0})` : ""}</button>)}</div>;
+  const filters = <div className="cw-project-controls" aria-label="Project visibility">{[["visible", "On the map"], ["focus", "Focus"], ["parked", "Parked"], ["hidden", "Off the map"], ["discontinued", "Discontinued"]].map(([id, label]) => <button key={id} aria-pressed={projectFilter === id} className={projectFilter === id ? "is-active" : ""} onClick={() => { setProjectFilter(id); setFamily(""); setSelected(null); setToolsView(null); send("select", { repo: null }); }}>{label}{id === "hidden" || id === "discontinued" ? ` (${doc?.repos.filter(r => inScope(r, id)).length || 0})` : ""}</button>)}</div>;
   const visibleProjects = doc?.repos.filter(r => !r.hidden) || [];
   const noun = worldStyle === "buildings" ? "island" : "group";
   const uncommitted = visibleProjects.filter(r => r.sites.some(s => s.dirty)).length, unsorted = visibleProjects.filter(r => !r.organizationReviewed).length;
@@ -709,7 +718,7 @@ export default function ConnectedWorkspace({ view, active, onSelect }: { view: V
           onEditIslands={island => setOperation(island ? { kind: "islands", island } : { kind: "islands" })} onGrid={() => onSelect("projects")} />}
         {view === "world" && (project ? projectPane : toolsPane)}
       </div>
-      {view === "projects" && catalogReady && <div className={`cw-projects${project || toolsView ? " cw-project-list-layout" : ""}`}><div className="cw-project-browser" ref={el => { if (el && el.scrollTop !== gridScroll.current) el.scrollTop = gridScroll.current; }} onScroll={e => { gridScroll.current = e.currentTarget.scrollTop; }}><div className="cw-toolbar">{filters}{actionCounts}</div>{projectFilter !== "hidden" && <YourTurn turn={turn} onSession={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} onProject={openFromTurn} />}<div className="cw-browser-toolbar"><ProjectSearch query={query} setQuery={setQuery} onPick={() => repos[0] && choose(repos[0])} /><span className="cw-muted">{repos.length} {projectFilter === "hidden" ? "projects off the map" : "projects on this map"}</span></div><div className="cw-family-tabs"><button aria-pressed={!family} onClick={() => setFamily("")}>All islands</button>{listFamilies.map(f => <button key={f.id} aria-pressed={family === f.id} onContextMenu={e => { e.preventDefault(); setOperation({ kind: "islands", island: f.id }); }} onClick={() => setFamily(f.id)}>{f.name}<small>{f.repos}</small>{f.id === "uncategorized" && projectFilter !== "hidden" && placements.length > 0 && <i className="cw-tab-dot" title="Hangar can suggest an island for some of these" />}</button>)}</div>{family === "uncategorized" && projectFilter !== "hidden" && <IslandSuggestions groups={placements} names={projectNames} busy={busy} onMove={(island, ids) => void moveToIsland(island, ids)} />}<ProjectGrid repos={repos} islands={doc?.islands || doc?.families || []} machine={machine} jobs={projectJobs} apps={projectApps} sessions={sessions} selected={project?.id ?? null} status={gridStatus} setStatus={setGridStatus} sort={gridSort} setSort={setGridSort} onOpen={repo => choose(repo)} onMenu={(repo, x, y) => setMenu({ project: repo, x, y })} />{doc && !repos.length && <p className="cw-empty">No projects match that search.</p>}</div>{project ? projectPane : toolsPane}</div>}
+      {view === "projects" && catalogReady && <div className={`cw-projects${project || toolsView ? " cw-project-list-layout" : ""}`}><div className="cw-project-browser" ref={el => { if (el && el.scrollTop !== gridScroll.current) el.scrollTop = gridScroll.current; }} onScroll={e => { gridScroll.current = e.currentTarget.scrollTop; }}><div className="cw-toolbar">{filters}{actionCounts}</div>{!away && <YourTurn turn={turn} onSession={machine === "local" ? s => void openSession(s.provider, s.id) : undefined} onProject={openFromTurn} />}<div className="cw-browser-toolbar"><ProjectSearch query={query} setQuery={setQuery} onPick={() => repos[0] && choose(repos[0])} /><span className="cw-muted">{repos.length} {projectFilter === "discontinued" ? "discontinued projects" : projectFilter === "hidden" ? "projects off the map" : "projects on this map"}</span></div><div className="cw-family-tabs"><button aria-pressed={!family} onClick={() => setFamily("")}>All islands</button>{listFamilies.map(f => <button key={f.id} aria-pressed={family === f.id} onContextMenu={e => { e.preventDefault(); setOperation({ kind: "islands", island: f.id }); }} onClick={() => setFamily(f.id)}>{f.name}<small>{f.repos}</small>{f.id === "uncategorized" && !away && placements.length > 0 && <i className="cw-tab-dot" title="Hangar can suggest an island for some of these" />}</button>)}</div>{family === "uncategorized" && !away && <IslandSuggestions groups={placements} names={projectNames} busy={busy} onMove={(island, ids) => void moveToIsland(island, ids)} />}<ProjectGrid repos={repos} islands={doc?.islands || doc?.families || []} machine={machine} jobs={projectJobs} apps={projectApps} sessions={sessions} selected={project?.id ?? null} status={gridStatus} setStatus={setGridStatus} sort={gridSort} setSort={setGridSort} onOpen={repo => choose(repo)} onMenu={(repo, x, y) => setMenu({ project: repo, x, y })} />{doc && !repos.length && <p className="cw-empty">No projects match that search.</p>}</div>{project ? projectPane : toolsPane}</div>}
       {view === "sessions" && <div className="cw-sessions">
         <nav className="cw-family-tabs cw-sessions-tabs" aria-label="Sessions views">
           <button aria-pressed={sessionsTab === "stepback"} onClick={() => setSessionsTab("stepback")}><Undo2 size={15} />Step back</button>

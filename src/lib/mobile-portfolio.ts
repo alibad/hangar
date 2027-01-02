@@ -6,9 +6,9 @@ import { islandStore } from "./island-store";
 import { engineAddress } from "./project-engine";
 import { flatRepos } from "./project-groups";
 import { productArt } from "./product-art";
-import { priorityOf, productRepositories, productsByIsland, productTargets, type Plans, type PriorityAtlas } from "./project-priorities";
+import { discontinuedProducts, priorityOf, productRepositories, productsByIsland, productTargets, type Plans, type PriorityAtlas } from "./project-priorities";
 import { emptyPortfolio } from "./portfolio-files";
-import type { ProductsReport } from "./products-shared";
+import { withoutProducts, type ProductsReport } from "./products-shared";
 import type { MobileProduct, Portfolio } from "./mobile";
 
 // Only the Mac resolves artwork. Pin a public address for this request, never follow
@@ -77,10 +77,8 @@ function artwork(art: ReturnType<typeof productArt>) {
 }
 
 export async function mobileProducts(report: ProductsReport, portfolio: Portfolio, plans: Plans = emptyPortfolio()) {
-  const { sources: { github, analytics, vercel }, totals: t } = report;
+  const { sources: { github, analytics, vercel } } = report;
   portfolio.at = report.generatedAt;
-  portfolio.totals = { fresh: github.ok ? t.feedbackWeek : null, users: analytics.ok ? t.usersWeek : null,
-    releases: vercel.ok ? t.releasesWeek : null, failed: vercel.ok ? t.failedWeek : null };
   let atlas: PriorityAtlas | undefined;
   try {
     const response = await fetch(engineAddress() + "/api/atlas", { signal: AbortSignal.timeout(2500), redirect: "error", cache: "no-store" });
@@ -90,11 +88,16 @@ export async function mobileProducts(report: ProductsReport, portfolio: Portfoli
     // Products name repositories, so a project in several of them counts as each one here.
     atlas = { ...world, repos: flatRepos(world.repos) as PriorityAtlas["repos"] };
   } catch { portfolio.errors.push("World groups and focus are unavailable."); }
+  // What you stopped is not part of the portfolio on the phone either.
+  const current = withoutProducts(report, discontinuedProducts(report.products, plans, atlas ?? null));
+  const t = current.totals;
+  portfolio.totals = { fresh: github.ok ? t.feedbackWeek : null, users: analytics.ok ? t.usersWeek : null,
+    releases: vercel.ok ? t.releasesWeek : null, failed: vercel.ok ? t.failedWeek : null };
   const logos = new Map(atlas?.repos.flatMap(r => r.fullName ? [[r.fullName.toLowerCase(), {
     id: r.id, hash: r.sites?.find(s => s.logo)?.logo?.hash, attention: priorityOf(r),
   }] as const] : []));
-  const targets = productTargets(report.products, logos, plans, atlas?.productAttention);
-  const groups = atlas ? productsByIsland(report.products, atlas) : [{ name: "Portfolio", products: report.products }];
+  const targets = productTargets(current.products, logos, plans, atlas?.productAttention);
+  const groups = atlas ? productsByIsland(current.products, atlas) : [{ name: "Portfolio", products: current.products }];
   const pending: (() => Promise<void>)[] = [];
   const images = new Map<string, string>();
   portfolio.products = groups.flatMap(group => group.products.map(p => {

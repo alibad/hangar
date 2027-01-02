@@ -87,6 +87,19 @@ export type ProductsReport = {
 
 export type ProductsResponse = ProductsReport & { refreshing: boolean; stale: boolean; portfolio: PortfolioView };
 
+/** The report without some products: their reports, people and releases leave the totals too. */
+export function withoutProducts<T extends Pick<ProductsReport, "products" | "inbox" | "totals">>(report: T, ids: ReadonlySet<string>): T {
+  if (!ids.size) return report;
+  const products = report.products.filter(p => !ids.has(p.id));
+  const sum = (pick: (p: Product) => number) => products.reduce((n, p) => n + pick(p), 0);
+  const read = products.some(p => p.usage.week != null);
+  return { ...report, products, inbox: report.inbox.filter(issue => !ids.has(issue.product)), totals: {
+    feedbackWeek: sum(p => p.feedback.week), feedbackOpen: sum(p => p.feedback.open),
+    usersWeek: read ? sum(p => p.usage.week ?? 0) : null, usersPrevious: read ? sum(p => p.usage.week != null ? p.usage.previous ?? 0 : 0) : null,
+    releasesWeek: sum(p => p.releases.week), failedWeek: sum(p => p.releases.failed),
+  } };
+}
+
 export const WEEK_MS = 7 * 86_400_000;
 
 /** "5m", "3h", "2d" — the age of an ISO time, for tight places. */

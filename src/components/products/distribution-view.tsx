@@ -160,7 +160,7 @@ export default function ProductDistributionView({ data, priorities, productAtten
   }, [openCampaign]);
 
   const listed = distributionPortfolio(data.products, portfolio).map(app => ({ ...app,
-    priority: productPriority(app.repos.flatMap(repo => priorities.get(repo) ?? []), productAttention?.[app.id] ?? null) }));
+    priority: productPriority(app.repos.flatMap(repo => priorities.get(repo) ?? []), productAttention?.[app.id] ?? null) })).filter(app => app.priority !== "discontinued");
   const plan = own(portfolio.distribution, host);
   const hasDomain = !!host && !host.startsWith("product:");
   const related = hasDomain ? productsForDistribution(data.products, host, portfolio) : data.products.filter(item => "product:" + item.id === host);

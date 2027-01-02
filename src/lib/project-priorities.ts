@@ -2,7 +2,7 @@ import type { Product } from "./products-shared";
 import { own, type PortfolioData } from "./portfolio-data-shared";
 import { workspaceResponse } from "./workspace-response";
 
-export type Priority = "focus" | "parked" | null;
+export type Priority = "focus" | "parked" | "discontinued" | null;
 export type PriorityProject = {
   id: string;
   name: string;
@@ -10,6 +10,7 @@ export type PriorityProject = {
   family: string;
   attention?: string | null;
   hidden?: boolean;
+  hiddenByIsland?: string;
   sites?: { dirty?: number; logo?: { hash: string }; repo?: string }[];
   onMachine?: boolean;
   description?: string | null;
@@ -27,10 +28,12 @@ export type PriorityAtlas = {
 
 const eventName = "hangar:project-priorities-changed";
 export const priorityOf = (project: Pick<PriorityProject, "attention">): Priority =>
-  project.attention === "focus" || project.attention === "parked" ? project.attention : null;
+  project.attention === "focus" || project.attention === "parked" || project.attention === "discontinued" ? project.attention : null;
 
 export function productPriority(projects: Pick<PriorityProject, "attention">[], fallback: Priority = null): Priority | "mixed" {
-  if (!projects.length) return fallback;
+  // A product you stopped stays stopped even when it shares a repository with one you didn't.
+  if (!projects.length || fallback === "discontinued") return fallback;
+  if (projects.every(project => priorityOf(project) === "discontinued")) return "discontinued";
   const focus = projects.some(project => priorityOf(project) === "focus");
   const parked = projects.some(project => priorityOf(project) === "parked");
   if (focus && parked) return "mixed";
@@ -52,7 +55,7 @@ export function productsByIsland(products: Product[], atlas: PriorityAtlas) {
   const uncategorized = byId.get("uncategorized") ?? { id: "uncategorized", name: "Uncategorized", products: [] as Product[] };
   const unlinked = { id: "unlinked-products", name: "No linked World project", products: [] as Product[] };
   const projectIslands = new Map(atlas.repos.flatMap(project =>
-    project.fullName && !project.hidden ? [[project.fullName.toLowerCase(), project.family] as const] : []));
+    project.fullName && (!project.hidden || project.attention === "discontinued") ? [[project.fullName.toLowerCase(), project.family] as const] : []));
 
   for (const product of products) {
     const mainSite = product.sites.find(site => site.domain === product.domain && site.repo);
@@ -115,13 +118,54 @@ export function productPriorityOptions(products: Product[], plans: Plans) {
 }
 
 export async function savePriority(machine: string, repos: string[], products: { id: string; repos: string[] }[],
-  attention: Priority, focusOnly = false) {
+  attention: Priority, only?: "focus" | "discontinued") {
+  await setProjectState(machine, { repos, products: products.map(product => product.id),
+    productRepos: Object.fromEntries(products.map(product => [product.id, product.repos])), attention, focusOnly: only === "focus", discontinuedOnly: only === "discontinued" });
+  notifyPriorityChange(machine);
+}
+
+async function setProjectState(machine: string, state: Record<string, unknown>) {
   await workspaceResponse(await fetch(`/api/world/${encodeURIComponent(machine)}/proxy/islands`, {
     method: "POST", headers: { "X-Hangar": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "set-project-state", repos, products: products.map(product => product.id),
-      productRepos: Object.fromEntries(products.map(product => [product.id, product.repos])), attention, focusOnly }),
+    body: JSON.stringify({ action: "set-project-state", ...state }),
   }));
-  notifyPriorityChange(machine);
+}
+
+/** The changes that undo stopping a product: its own status, then each project's status and place off the map. */
+export function restoreSteps(product: { id: string; repos: string[] }, was: Priority, projects: Pick<PriorityProject, "id" | "attention" | "hidden" | "hiddenByIsland">[]) {
+  const steps: Record<string, unknown>[] = [{ repos: projects.map(project => project.id), products: [product.id], productRepos: { [product.id]: product.repos }, attention: was }];
+  for (const attention of ["focus", "parked", "discontinued", null] as const) {
+    const repos = projects.filter(project => (project.attention ?? null) === attention).map(project => project.id);
+    if (attention !== was && repos.length) steps.push({ repos, attention });
+  }
+  const hidden = projects.filter(project => project.hidden && !project.hiddenByIsland && project.attention !== "discontinued").map(project => project.id);
+  if (hidden.length) steps.push({ repos: hidden, hidden: true });
+  return steps;
+}
+
+export async function restorePriority(machine: string, ...args: Parameters<typeof restoreSteps>) {
+  try { for (const step of restoreSteps(...args)) await setProjectState(machine, step); }
+  finally { notifyPriorityChange(machine); }
+}
+
+/** The repositories no other app uses, so stopping one app leaves a shared repository alone. */
+export function ownRepos(app: { id: string; repos: string[] }, apps: { id: string; repos: string[] }[]) {
+  const shared = new Set(apps.filter(other => other.id !== app.id).flatMap(other => other.repos));
+  return app.repos.filter(repo => !shared.has(repo));
+}
+
+/** Ids of the products marked discontinued, by their own mark or because every project they have is. */
+export function discontinuedProducts(products: Product[], plans: Plans, atlas: Pick<PriorityAtlas, "repos" | "productAttention"> | null) {
+  const ids = new Set<string>(), seen = new Set<string>();
+  if (!atlas) return ids;
+  for (const app of productPriorityOptions(products, plans)) {
+    const stopped = productPriority(priorityProjectsFor(app.repos, atlas.repos), atlas.productAttention?.[app.id] ?? null) === "discontinued";
+    for (const id of app.productIds) {
+      if (stopped && !seen.has(id)) ids.add(id);
+      seen.add(id);
+    }
+  }
+  return ids;
 }
 
 export function priorityProjectsFor(repos: string[], catalog: PriorityProject[]) {

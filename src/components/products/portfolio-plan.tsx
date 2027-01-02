@@ -84,6 +84,7 @@ export default function PortfolioPlan({ data, drill, atlas, atlasError, onPriori
     const active = visible.filter(project => project.attention === "focus");
     const allCampaigns = new Map(campaigns?.map(campaign => [campaign.host, campaign]));
     const entries = productPriorityOptions(data.products, data.portfolio).flatMap((app): Entry[] => {
+      if (productPriority(priorityProjectsFor(app.repos, atlas?.repos ?? []), atlas?.productAttention?.[app.id] ?? null) === "discontinued") return [];
       const projects = priorityProjectsFor(app.repos, visible);
       const priority = productPriority(projects, atlas?.productAttention?.[app.id] ?? null);
       if (priority !== "focus" && priority !== "mixed") return [];

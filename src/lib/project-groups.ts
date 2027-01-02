@@ -59,7 +59,9 @@ export function joinRepos<R extends RepoLike>(name: string, repos: R[]): R {
   const risks = new Map<string, Risk[]>();
   for (const r of repos) for (const risk of r.risks ?? []) risks.set(risk.id, [...(risks.get(risk.id) ?? []), { ...risk, text: `${r.name}: ${risk.text}` }]);
   const meanings = repos.map(r => (r.meaning ?? {}) as Record<string, unknown>);
-  const focus = repos.find(r => r.attention === "focus") ?? repos.find(r => r.attention) ?? lead;
+  const focus = repos.find(r => r.attention === "focus") ?? repos.find(r => r.attention && r.attention !== "discontinued")
+    // Discontinued only when every repository is.
+    ?? (repos.every(r => r.attention === "discontinued") ? lead : { attention: null });
   const sorted = repos.find(r => r.family && r.family !== "uncategorized") ?? lead;
   // The project stays on the map while any of its repositories does.
   const shared = { family: sorted.family, hidden: repos.every(r => r.hidden), attention: focus.attention ?? null,

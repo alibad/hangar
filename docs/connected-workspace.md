@@ -337,7 +337,12 @@ It is included in Hangar.
 Right-click a building, project tile or explorer row, or use its visible actions
 button. Focus marks important work; Park means relevant but later, on the same
 category's island. Off the map hides irrelevant work from the map and ordinary
-lists; the Off the map filter lets you restore it. These actions save
+lists; the Off the map filter lets you restore it. Discontinued is for work you have
+stopped: the project leaves the map, Focus and Parked and waits under its own
+Discontinued filter, and Bring back returns it to its island. A product can be marked
+from its card in Products or in Pick priorities. It then leaves the product lists and
+totals for the Discontinued page, and takes its projects with it, except a repository
+another product still uses. Nothing is shut down. These actions save
 local Hangar metadata only: they never delete a checkout, GitHub repository or session.
 
 On the Hangar host, the World page lists the projects in Focus above the map, latest

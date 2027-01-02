@@ -7,7 +7,7 @@ import "./workspace-operations.css";
 import HangarLoading from "./hangar-loading";
 import IslandManager from "./island-manager";
 
-export type WorkspaceProject = { id: string; name: string; fullName?: string; hidden?: boolean; hiddenByIsland?: string; family: string; sites: { role: string; dirty?: number; branch?: string }[]; risks?: { id: string; text: string }[] };
+export type WorkspaceProject = { id: string; name: string; fullName?: string; hidden?: boolean; hiddenByIsland?: string; attention?: string | null; family: string; sites: { role: string; dirty?: number; branch?: string }[]; risks?: { id: string; text: string }[] };
 export type Island = { id: string; name: string; repos: number; hidden?: boolean; custom?: boolean };
 export type OperationPanel = { kind: "clone" | "islands"; repo?: WorkspaceProject; island?: string };
 type Job = { id: string; action: string; label: string; state: string; error?: string; results: { repo: string; name: string; status: string; message: string }[] };

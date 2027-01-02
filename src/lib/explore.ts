@@ -11,7 +11,7 @@ export type ExploreRepo = Omit<SignalRepo, "sites"> & {
   /** The repositories of a project that has several. */
   members?: { id: string; name: string }[];
 };
-export type ExploreScope = "visible" | "focus" | "parked" | "hidden";
+export type ExploreScope = "visible" | "focus" | "parked" | "hidden" | "discontinued";
 export type ExploreGroupBy = "activity" | "island";
 export type ExploreBand = "you" | "live" | "week" | "month" | "quiet";
 
@@ -39,9 +39,9 @@ export const BANDS: { id: ExploreBand; name: string; hint: string }[] = [
   { id: "quiet", name: "Quiet for a month or more", hint: "" },
 ];
 
-/** The projects one filter shows. Parked and focused projects stay on the map; hidden ones are only in Off the map. */
+/** The projects one filter shows. Parked and focused projects stay on the map; hidden ones are only in Off the map, or in Discontinued. */
 export const inScope = (repo: Pick<ExploreRepo, "hidden" | "attention">, scope: string) =>
-  scope === "hidden" ? !!repo.hidden : !repo.hidden && (scope === "visible" || repo.attention === scope);
+  scope === "discontinued" ? repo.attention === "discontinued" : scope === "hidden" ? !!repo.hidden && repo.attention !== "discontinued" : !repo.hidden && (scope === "visible" || repo.attention === scope);
 
 /** Sessions that say something about their projects, by project, newest first. One pass, however many projects there are. */
 export function sessionsByProject<S extends SignalSession>(sessions: S[]) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { mapPalette } from "@/lib/map-palette";
-import { AppWindow, ArrowDownUp, Combine, Eye, EyeOff, FileDiff, FolderOpen, PanelRightOpen, Play, Square, Star, Pause, X } from "lucide-react";
+import { Archive, ArchiveRestore, AppWindow, ArrowDownUp, Combine, Eye, EyeOff, FileDiff, FolderOpen, PanelRightOpen, Play, Square, Star, Pause, X } from "lucide-react";
 import { MenuAction, menuKeys } from "./menu-action";
 import { ProjectEmblem } from "./project-identity";
 import { useTheme } from "./theme-provider";
@@ -11,7 +11,7 @@ import "./project-controls.css";
 
 export type ProjectChoice = { id: string; name: string; hidden?: boolean; hiddenByIsland?: string; attention?: string | null; sites: { dirty?: number; repo?: string }[]; risks?: { id: string; text: string }[]; members?: ProjectChoice[] };
 export type ProjectMenuTarget = { project: ProjectChoice; x: number; y: number; inPane?: boolean };
-type Attention = "focus" | "parked" | "hidden" | null;
+type Attention = "focus" | "parked" | "hidden" | "discontinued" | null;
 /** What runs in a project, as the engine reports it: listening ports and the targets it knows how to start. */
 export type AppChoice = { repo: string; running: { port: number; by: string }[]; apps: { label: string; dir: string; targets: { id: string; label: string; ok: boolean; port?: number }[] }[]; jobs?: Record<string, { state?: string; port?: number }> };
 export function ProjectContextMenu({ target, local, apps, onApp, onClose, onOpen, onAttention, onFolder, onSync, onCombine }: {
@@ -49,7 +49,7 @@ export function ProjectContextMenu({ target, local, apps, onApp, onClose, onOpen
   const dirty = project.sites.reduce((n, s) => n + (s.dirty || 0), 0);
   const risk = (...ids: string[]) => project.risks?.some(r => ids.includes(r.id));
   const push = risk("unpushed"), pull = risk("pull");
-  const starred = project.attention === "focus" && !project.hidden, parked = project.attention === "parked" && !project.hidden;
+  const starred = project.attention === "focus" && !project.hidden, parked = project.attention === "parked" && !project.hidden, discontinued = project.attention === "discontinued";
   return <dialog ref={ref} className="project-menu" aria-label={`Actions for ${project.name}`} onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div role="menu" aria-label={`Project actions: ${project.name}`} onKeyDown={menuKeys}>
       <div className="project-menu-head"><ProjectEmblem id={project.id} name={project.name} size={28} /><span><b>{project.name}</b>{members && <small>{members.map(m => m.name).join(" + ")}</small>}</span></div>
@@ -58,10 +58,12 @@ export function ProjectContextMenu({ target, local, apps, onApp, onClose, onOpen
       {project.sites.length > 0 && <MenuAction icon={<ArrowDownUp size={16} />} label="Pull and push" hint={push && pull ? "New commits here and on GitHub" : push ? "You have commits that are not on GitHub" : pull ? "GitHub has newer commits" : "Compare with GitHub and sync this project"} onClick={() => run(() => onSync(project))} />}
       {appItems.length > 0 && <><hr />{appItems}</>}
       <hr />
+      {discontinued ? <MenuAction icon={<ArchiveRestore size={16} />} label="Bring back" hint="Back on the map and in your lists" onClick={() => run(() => onAttention(project, null))} /> : <>
       <MenuAction role="menuitemcheckbox" aria-checked={starred} icon={<Star size={16} />} label={starred ? "Remove from Focus" : "Add to Focus"} hint={starred ? "It stays on the map" : "Keep it at the top of World"} onClick={() => run(() => onAttention(project, starred ? null : "focus"))} />
       <MenuAction role="menuitemcheckbox" aria-checked={parked} icon={<Pause size={16} />} label={parked ? "Take out of Parked" : "Park for later"} hint={parked ? "Back with your other projects" : "Set it aside. It stays on the map"} onClick={() => run(() => onAttention(project, parked ? null : "parked"))} />
       {project.hidden ? <MenuAction icon={<Eye size={16} />} label="Put back on the map" hint="With its island and status as they were" onClick={() => run(() => onAttention(project, null))} />
         : <MenuAction className="is-away" icon={<EyeOff size={16} />} label="Take off the map" hint="Hides it from World. Nothing is deleted" onClick={() => run(() => onAttention(project, "hidden"))} />}
+      <MenuAction className="is-away" icon={<Archive size={16} />} label="Mark as discontinued" hint="You’ve stopped this one. Nothing is deleted or shut down" onClick={() => run(() => onAttention(project, "discontinued"))} /></>}
       <hr />
       <MenuAction icon={<Combine size={16} />} label={members ? "Change its repositories" : "Combine with another repository"} hint={members ? `${members.length} repositories make up this project` : "When one project has several repositories"} onClick={() => run(() => onCombine(project))} />
       {local && (members ?? [project]).filter(r => r.sites.length > 0).map(r => <MenuAction key={r.id} icon={<FolderOpen size={16} />} label={members ? `Open the ${r.name} folder` : "Open its folder"} hint="In your file manager" onClick={() => run(() => onFolder(r.id))} />)}

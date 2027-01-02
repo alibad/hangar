@@ -175,7 +175,7 @@ export default function IslandManager({ island: opened, machine, machineName, pr
   const found = query.trim() ? projects.filter(p => has(p.name, query)).sort(byName) : [];
   const railEmpty = !!query.trim() && !islands?.some(matches) && !found.length;
   const targets = islands?.filter(i => !i.hidden && i.id !== id).sort((a, b) => Number(a.id === UNSORTED) - Number(b.id === UNSORTED) || byName(a, b)) || [];
-  const restorable = picks.length > 0 && picks.every(p => p.hidden && !p.hiddenByIsland);
+  const restorable = picks.length > 0 && picks.every(p => p.hidden && !p.hiddenByIsland && p.attention !== "discontinued");
 
   return <dialog ref={dialog} className="island-manager" aria-labelledby="island-manager-title" data-pane={pane}
     onKeyDownCapture={e => { if (e.key === "Escape" && e.currentTarget.querySelector(".im-popup")) e.preventDefault(); /* the open menu closes, not the dialog */ }}
@@ -261,7 +261,7 @@ function ProjectRow({ project, line, checked, busy, reveal, onToggle, onDrag }: 
   return <label ref={row} className={`im-project${checked ? " is-chosen" : ""}`} draggable={!!onDrag && !busy}
     onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", project.name); onDrag?.(true); }} onDragEnd={() => onDrag?.(false)}>
     <input type="checkbox" checked={checked} disabled={busy} onChange={onToggle} /><ProjectEmblem id={project.id} name={project.name} size={32} />
-    <span className="im-name"><b>{project.name}</b>{detail && <small title={detail}>{detail}</small>}</span>{project.hidden && !project.hiddenByIsland && <span className="im-chip">Off the map</span>}</label>;
+    <span className="im-name"><b>{project.name}</b>{detail && <small title={detail}>{detail}</small>}</span>{project.hidden && !project.hiddenByIsland && <span className="im-chip">{project.attention === "discontinued" ? "Discontinued" : "Off the map"}</span>}</label>;
 }
 
 /** Pick the island to move to, or name a new one, without leaving the selection. */

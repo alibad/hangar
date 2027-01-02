@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Circle, Layers2, Pause, Search, Sparkles, Star, X } from "lucide-react";
+import { Archive, Check, Circle, Layers2, Pause, Search, Sparkles, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { matchesPickerOption, PickerMark, SearchPicker, type PickerOption } from "./ui/search-picker";
-import { priorityOf, priorityProjectsFor, productPriority, productPriorityOptions, savePriority, type Priority, type PriorityAtlas } from "@/lib/project-priorities";
+import { ownRepos, priorityOf, priorityProjectsFor, productPriority, productPriorityOptions, savePriority, type Priority, type PriorityAtlas } from "@/lib/project-priorities";
 import type { ProductsResponse } from "@/lib/products-shared";
 import "./project-priority-picker.css";
 
@@ -11,8 +11,8 @@ type Scope = "products" | "projects";
 type Catalog = Pick<ProductsResponse, "products" | "portfolio">;
 type Status = Priority | "mixed";
 type Row = PickerOption & { projectIds: string[]; islands: string[]; priority: Status; repos?: string[]; scopeDetail?: string };
-const statusText = { focus: "Focus", parked: "Parked", mixed: "Mixed", unset: "Unmarked" } as const;
-const filters = [["all", "All"], ["focus", "Focus"], ["parked", "Parked"], ["unset", "Unmarked"]] as const;
+const statusText = { focus: "Focus", parked: "Parked", discontinued: "Discontinued", mixed: "Mixed", unset: "Unmarked" } as const;
+const filters = [["all", "All"], ["focus", "Focus"], ["parked", "Parked"], ["discontinued", "Discontinued"], ["unset", "Unmarked"]] as const;
 
 async function get<T>(url: string, signal: AbortSignal) {
   const res = await fetch(url, { cache: "no-store", signal });
@@ -84,20 +84,20 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
     return atlas.repos.map(project => {
       const pictured = project.sites?.find(site => site.logo);
       return { id: project.id, label: project.name, priority: priorityOf(project), projectIds: [project.id], islands: [project.family],
-        detail: [project.members ? project.members.map(repo => repo.name).join(" + ") : project.fullName, areas.get(project.family), project.hidden ? "Off the map" : null].filter(Boolean).join(" · "),
+        detail: [project.members ? project.members.map(repo => repo.name).join(" + ") : project.fullName, areas.get(project.family), project.hidden && project.attention !== "discontinued" ? "Off the map" : null].filter(Boolean).join(" · "),
         image: pictured ? `${prefix}/logo?repo=${encodeURIComponent(pictured.repo ?? project.id)}&v=${encodeURIComponent(pictured.logo!.hash)}` : null };
     }).sort((a, b) => a.label.localeCompare(b.label));
   }, [atlas, catalog, prefix, scope]);
 
   const selection = new Set(selected);
   const chosen = rows.filter(row => selection.has(row.id));
-  const projectIds = [...new Set(chosen.flatMap(row => row.projectIds))];
+  const allProjectIds = [...new Set(chosen.flatMap(row => row.projectIds))];
   const productTargets = chosen.flatMap(row => row.repos ? [{ id: row.id, repos: row.repos }] : []);
   const productOnly = chosen.filter(row => !row.projectIds.length).length;
   const shown = rows.filter(row => (island === "all" || row.islands.includes(island)) && (filter === "all" || filter === (row.priority ?? "unset")) &&
     (suggested ? suggested.includes(row.id) : matchesPickerOption(row, query)));
   const selectable = shown;
-  const canSave = chosen.length > 0 && projectIds.length <= 300 && productTargets.length <= 300;
+  const canSave = chosen.length > 0 && allProjectIds.length <= 300 && productTargets.length <= 300;
   const loading = !atlas || (scope === "products" && !catalog);
   const readError = loadError || (scope === "products" ? catalogError : "");
 
@@ -128,12 +128,19 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
     if (saving || !canSave) return;
     setError(""); setNotice(""); setSaving(true);
     try {
-      await savePriority(machine, projectIds, productTargets, priority);
+      // Stopping a product, or bringing one back, leaves alone a repository that another product uses.
+      const targets = productTargets.map(target => {
+        const row = chosen.find(row => row.id === target.id);
+        return priority === "discontinued" || row?.priority === "discontinued"
+          ? { ...target, repos: ownRepos(target, rows.flatMap(other => other.repos && (other.id === target.id || !selection.has(other.id)) ? [{ id: other.id, repos: other.repos }] : [])) } : target;
+      });
+      const projectIds = atlas && scope === "products" ? [...new Set(targets.flatMap(target => priorityProjectsFor(target.repos, atlas.repos).map(project => project.id)))] : allProjectIds;
+      await savePriority(machine, projectIds, targets, priority);
       setAtlas(value => {
         if (!value) return value;
         const productAttention = { ...value.productAttention };
         for (const { id } of productTargets) if (priority) productAttention[id] = priority; else delete productAttention[id];
-        return { ...value, productAttention, repos: value.repos.map(project => projectIds.includes(project.id) ? { ...project, attention: priority } : project) };
+        return { ...value, productAttention, repos: value.repos.map(project => projectIds.includes(project.id) ? { ...project, attention: priority, hidden: priority === "discontinued" || (project.attention === "discontinued" ? false : project.hidden) } : project) };
       });
       setSelected([]);
       const count = chosen.length;
@@ -162,7 +169,7 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
   return <dialog ref={dialog} className="priority-picker" aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!saving) onClose(); }}>
     <div className="priority-panel">
-      <header><div><h2 id={titleId}>Pick priorities</h2><p>Choose what’s in Focus and what can wait. You can prioritize products with or without a map link.</p></div>
+      <header><div><h2 id={titleId}>Pick priorities</h2><p>Choose what’s in Focus, what can wait and what you’ve stopped. You can prioritize products with or without a map link.</p></div>
         <button type="button" className="priority-close" aria-label="Close priorities" disabled={saving} onClick={onClose}><X size={21} /></button>
       </header>
       <div className="priority-controls">
@@ -207,14 +214,15 @@ export default function ProjectPriorityPicker({ machine = "local", initialScope,
       </div>
       <footer>
         <div className="priority-summary">
-          <strong aria-live="polite">{chosen.length ? `${chosen.length} selected · ${projectIds.length} map ${projectIds.length === 1 ? "project" : "projects"}` : "Select rows to update"}</strong>
+          <strong aria-live="polite">{chosen.length ? `${chosen.length} selected · ${allProjectIds.length} map ${allProjectIds.length === 1 ? "project" : "projects"}` : "Select rows to update"}</strong>
           {chosen.length > 0 && <small>{chosen.slice(0, 4).map(row => row.label).join(", ")}{chosen.length > 4 ? ` and ${chosen.length - 4} more` : ""}{productOnly > 0 ? ` · ${productOnly} product-only` : ""}</small>}
           {notice && <small role="status">{notice}</small>}
-          {(error || projectIds.length > 300) && <small role="alert">{error || "Apply changes to up to 300 map projects at a time."}</small>}
+          {(error || allProjectIds.length > 300) && <small role="alert">{error || "Apply changes to up to 300 map projects at a time."}</small>}
         </div>
         <div className="priority-actions">
           <button type="button" disabled={saving || !canSave} onClick={() => void save(null)}><Layers2 size={15} />Clear status</button>
           <button type="button" disabled={saving || !canSave} onClick={() => void save("parked")}><Pause size={15} />Park for later</button>
+          <button type="button" disabled={saving || !canSave} onClick={() => void save("discontinued")}><Archive size={15} />Discontinue</button>
           <button type="button" className="priority-primary" disabled={saving || !canSave} onClick={() => void save("focus")}><Star size={15} />Focus now</button>
         </div>
       </footer>

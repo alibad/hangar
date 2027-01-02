@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Eye, EyeOff, Flag, Pause, Search, X } from "lucide-react";
+import { Archive, ArrowRight, Check, Eye, EyeOff, Flag, Pause, Search, X } from "lucide-react";
 import { workspaceResponse } from "@/lib/workspace-response";
+import { inScope } from "@/lib/explore";
 import { notifyPriorityChange } from "@/lib/project-priorities";
 import type { Island } from "./workspace-operations";
 import "./project-review.css";
@@ -14,10 +15,10 @@ type Project = {
   organizationReviewed?: boolean; removalReview?: boolean; lastActivity?: string; openPRs?: number; sites: Site[];
   risks?: { id: string; text: string }[];
 };
-type Scope = "visible" | "unreviewed" | "hidden" | "all" | "removal";
+type Scope = "visible" | "unreviewed" | "hidden" | "discontinued" | "all" | "removal";
 const scopes: [Scope, string][] = [
   ["visible", "On the map"], ["unreviewed", "Needs categorizing"], ["removal", "Flagged for removal"],
-  ["hidden", "Off the map"], ["all", "All projects"],
+  ["hidden", "Off the map"], ["discontinued", "Discontinued"], ["all", "All projects"],
 ];
 
 function workSignals(project: Project) {
@@ -71,14 +72,14 @@ export default function ProjectReview({ projects, islands, machine, mode, onClos
   const removalView = mode === "removal" || scope === "removal";
   const pending = projects.filter(p => !p.hidden && !p.organizationReviewed).length;
   const queued = projects.filter(p => p.removalReview).length;
-  const offMap = projects.filter(p => p.hidden).length;
+  const offMap = projects.filter(p => inScope(p, "hidden")).length;
   const islandNames = new Map(islands.map(i => [i.id, i.name]));
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const visible = projects.filter(project => {
     if (category && project.family !== category) return false;
     if (scope === "visible" && project.hidden) return false;
     if (scope === "unreviewed" && (project.hidden || project.organizationReviewed)) return false;
-    if (scope === "hidden" && !project.hidden) return false;
+    if ((scope === "hidden" || scope === "discontinued") && !inScope(project, scope)) return false;
     if (scope === "removal" && !project.removalReview) return false;
     const fields = [project.name, project.fullName, project.description, project.meaning?.purpose, islandNames.get(project.family),
       ...project.sites.map(site => site.rel)].join(" ").toLowerCase();
@@ -174,7 +175,7 @@ export default function ProjectReview({ projects, islands, machine, mode, onClos
                 <small className="pr-repo-path">{p.fullName || p.sites[0]?.rel || "Local project"}</small>
                 {!removalView && <p>{p.meaning?.purpose || p.description}</p>}
                 <ProjectEvidence project={p} />
-                <small>{[p.hidden ? "Off the map" : "", p.attention === "focus" ? "Focus" : p.attention === "parked" ? "Parked" : "",
+                <small>{[p.attention === "discontinued" ? "Discontinued" : p.hidden ? "Off the map" : "", p.attention === "focus" ? "Focus" : p.attention === "parked" ? "Parked" : "",
                   p.kind === "fork" ? "Fork" : p.kind === "vendor" ? "Third-party code" : p.kind === "orphan" ? "Local only" : ""].filter(Boolean).join(" · ")}</small>
               </td>
               <td>{islandNames.get(p.family) || p.family}</td>
@@ -228,6 +229,8 @@ export default function ProjectReview({ projects, islands, machine, mode, onClos
             <h3>Work status</h3>
             <button type="button" disabled={busy || !selected.length} onClick={() => void save(
               { action: "set-project-state", repos: selected, attention: "parked" }, "Selected projects parked.")}><Pause size={16} />Park for later</button>
+            <button type="button" disabled={busy || !selected.length} onClick={() => void save(
+              { action: "set-project-state", repos: selected, attention: "discontinued" }, "Selected projects marked discontinued.")}><Archive size={16} />Mark as discontinued</button>
             <button type="button" disabled={busy || !chosen.some(p => p.attention)} onClick={() => void save(
               { action: "set-project-state", repos: selected, attention: null }, "Work status cleared.")}>Clear work status</button>
           </section>

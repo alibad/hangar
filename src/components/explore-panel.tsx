@@ -16,10 +16,12 @@ import "./explore-panel.css";
 const SCOPES: { id: ExploreScope; label: string; hint: string }[] = [
   { id: "visible", label: "All", hint: "Every project on the map" }, { id: "focus", label: "Focus", hint: "Starred projects" },
   { id: "parked", label: "Parked", hint: "Set aside for later" }, { id: "hidden", label: "Off the map", hint: "Moved off the map" },
+  { id: "discontinued", label: "Discontinued", hint: "Projects you’ve stopped" },
 ];
 const EMPTY: Record<ExploreScope, string> = {
   visible: "No projects here yet.", focus: "Nothing in Focus. Star a project to put it here.",
   parked: "Nothing parked. Park a project from its menu to set it aside.", hidden: "Nothing is off the map.",
+  discontinued: "Nothing discontinued. Mark a project from its menu when you stop it for good.",
 };
 const GROUP_KEY = "hangar-explore-group";
 type RunningApps = { repo: string; running: { port: number }[] };
@@ -183,7 +185,7 @@ function ExploreRow<R extends ExploreRepo>({ item, now, place, agent, ports, loc
         {local && resume && <button disabled={busy} title={`Open the ${agentName(resume.provider)} session “${resume.title}”`} aria-label={`Continue ${repo.name}`} onClick={() => onContinue(resume)}>Continue</button>}
       </span></span>
     <span className="ex-acts">
-      {repo.hidden ? <button className="ex-back" disabled={busy} onClick={() => onAttention(null)}>Put back</button>
+      {repo.hidden ? <button className="ex-back" disabled={busy} onClick={() => onAttention(null)}>{repo.attention === "discontinued" ? "Bring back" : "Put back"}</button>
         : <button className="ex-star" aria-pressed={starred} disabled={busy} title={starred ? "Remove from Focus" : "Add to Focus"} aria-label={`${starred ? "Remove" : "Add"} ${repo.name} ${starred ? "from" : "to"} Focus`} onClick={() => onAttention(starred ? null : "focus")}><Star size={16} /></button>}
       <button aria-label={`More actions for ${repo.name}`} title="More actions" onClick={more}><MoreHorizontal size={16} /></button>
     </span>

@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, ChevronDown, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
-import { age, placeUrl, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
+import { AlertTriangle, Archive, ArchiveRestore, ArrowRight, ArrowUpRight, Check, ChevronDown, FolderGit2, GitCommitHorizontal, Globe, Lock, Megaphone, MessageSquare, Play, Plus, RefreshCw, Rocket, Star, Target, Users, X } from "lucide-react";
+import { age, placeUrl, withoutProducts, type FeedbackIssue, type Product, type ProductsResponse } from "@/lib/products-shared";
 import { openProject } from "@/lib/project-nav";
 import { TOURS_URL, useTours } from "@/lib/use-tours";
 import { own } from "@/lib/portfolio-data-shared";
 import { MAX_GOALS, emptyFocus, isoWeek, lastWeek, quarter, weekMonday, type FocusData, type Metric } from "@/lib/focus-board";
-import { priorityOf, productTargets, productRepositories, productsByIsland, savePriority, watchPriorityChanges, type Plans,
+import { discontinuedProducts, ownRepos, priorityOf, productPriorityOptions, productTargets, productRepositories, productsByIsland, restorePriority, savePriority, watchPriorityChanges, type Plans,
   type Priority, type PriorityAtlas } from "@/lib/project-priorities";
 import ProjectPriorityPicker from "../project-priority-picker";
 import ProductDistributionView from "./distribution-view";
@@ -23,7 +23,7 @@ import { showProductsPage, useProductsPage } from "@/lib/products-nav";
 import { useProductsDrill, type Commit, type ProductsDrill } from "./products-drill";
 import AssessmentExperiments from "./assessment-experiments";
 
-const TITLES = { attention: "Needs you", people: "Real people", all: "All products", quiet: "Quiet products", emails: "Emails", focus: "Focus", plan: "Portfolio plan", distribution: "Distribution" } as const;
+const TITLES = { attention: "Needs you", people: "Real people", all: "All products", quiet: "Quiet products", discontinued: "Discontinued", emails: "Emails", focus: "Focus", plan: "Portfolio plan", distribution: "Distribution" } as const;
 const INBOX_SHOWN = 6;
 const INBOX_KEY = "hangar-products-inbox";
 
@@ -126,16 +126,20 @@ function tourLink(tour: string | undefined, library: boolean): string | undefine
   return library ? `${TOURS_URL}open/${encodeURIComponent(tour)}` : undefined;
 }
 
-function ProductCard({ product: p, drill, tour, logos, open, onToggle, starred, onStar }: { product: Product; drill: ProductsDrill | null; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
+function ProductCard({ product: p, drill, tour, logos, open, onToggle, starred, onStar, discontinued, onDiscontinue }: {
+  discontinued: boolean; onDiscontinue?: () => void; product: Product; drill: ProductsDrill | null; tour?: string; logos: Map<string, Logo>; open: boolean; onToggle: () => void; starred: boolean; onStar?: () => void }) {
   const last = p.releases.last;
   return <ProductSurface product={p} onStat={drill ? { feedback: () => drill.productFeedback(p), people: () => drill.productPeople(p), releases: () => drill.productReleases(p) } : undefined} open={open} onToggle={onToggle} starred={starred}
-    star={<StarButton product={p} starred={starred} onStar={onStar} />}
+    star={discontinued ? undefined : <StarButton product={p} starred={starred} onStar={onStar} />}
+    status={discontinued ? <span className="pr-discontinued"><Archive size={13} aria-hidden="true" />Discontinued</span> : undefined}
     emblem={<Emblem product={p} logos={logos} />}>
     {open && <div className="pr-detail">
       {p.id === "inner-quest" && <AssessmentExperiments />}
       <div className="pr-detail-top">
         <ProductProjects product={p} logos={logos} />
         {tour && <a href={tour} className="pr-priorities" target="_blank" rel="noreferrer"><Play size={14} aria-hidden="true" />Explore {p.name} tours</a>}
+        <button type="button" className="pr-priorities" disabled={!onDiscontinue} onClick={onDiscontinue} title={discontinued ? "Back in your product lists, with its projects on the map" : "Take it out of your lists and totals. Nothing is deleted or shut down."}>
+          {discontinued ? <><ArchiveRestore size={14} aria-hidden="true" />Bring back</> : <><Archive size={14} aria-hidden="true" />Mark as discontinued</>}</button>
       </div>
       <section>
         <h4><MessageSquare size={14} />Feedback{p.feedback.total > 0 && <small>{p.feedback.open} open · {p.feedback.total} ever</small>}</h4>
@@ -289,7 +293,11 @@ function ProductFocus({ products, logos, atlas, drill, focus, change: act, onSho
 }
 
 export default function ProductsView({ active }: { active: boolean }) {
-  const [data, setData] = useState<ProductsResponse | null>(null);
+  // Everything the sources know; the page works with `data`, which leaves out what you discontinued.
+  const [report, setReport] = useState<ProductsResponse | null>(null);
+  const { logos, atlas, atlasError, reload: reloadAtlas } = useRepoLogos(active);
+  const stopped = useMemo(() => discontinuedProducts(report?.products ?? [], report?.portfolio ?? noPlans, atlas), [report, atlas]);
+  const data = useMemo(() => report && withoutProducts(report, stopped), [report, stopped]);
   const [error, setError] = useState<string | null>(null);
   const filter = useProductsPage();
   const drill = useProductsDrill(data);
@@ -306,7 +314,6 @@ export default function ProductsView({ active }: { active: boolean }) {
   const [setupAnalytics, setSetupAnalytics] = useState(false);
   const [pickingPriorities, setPickingPriorities] = useState(false);
   const [analyticsResult, setAnalyticsResult] = useState<"connected" | "denied" | "failed" | null>(null);
-  const { logos, atlas, atlasError, reload: reloadAtlas } = useRepoLogos(active);
   const tours = useTours();
   const productAttention = atlas?.productAttention;
   const poll = useRef<number | null>(null);
@@ -314,6 +321,7 @@ export default function ProductsView({ active }: { active: boolean }) {
   // Goals and manually recorded numbers are saved independently of map priorities.
   const [focus, setFocus] = useState<FocusData>(emptyFocus());
   const [focusError, setFocusError] = useState("");
+  const [stopNotice, setStopNotice] = useState<{ text: string; undo?: () => void } | null>(null);
   const [savingPriority, setSavingPriority] = useState(false);
   useEffect(() => {
     fetch("/api/focus", { cache: "no-store" }).then((r) => r.json()).then((d: FocusData & { error?: string }) => {
@@ -337,7 +345,7 @@ export default function ProductsView({ active }: { active: boolean }) {
       const res = await fetch(`/api/products${refresh ? "?refresh=1" : ""}`, { cache: "no-store" });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || res.statusText);
-      setData(j);
+      setReport(j);
       setError(null);
       if (poll.current) window.clearTimeout(poll.current);
       if (j.refreshing) poll.current = window.setTimeout(() => void load(), 4000);
@@ -383,8 +391,9 @@ export default function ProductsView({ active }: { active: boolean }) {
   const lists = useMemo(() => {
     const all = data?.products ?? [];
     return { focus: all.filter(p => targets.get(p.id)?.inFocus),
-      attention: all.filter((p) => p.attention > 0), all: all.filter((p) => !p.quiet), quiet: all.filter((p) => p.quiet) };
-  }, [data, targets]);
+      attention: all.filter((p) => p.attention > 0), all: all.filter((p) => !p.quiet), quiet: all.filter((p) => p.quiet),
+      discontinued: (report?.products ?? []).filter(p => stopped.has(p.id)) };
+  }, [data, targets, report, stopped]);
   const shown = filter === "distribution" || filter === "plan" || filter === "people" || filter === "emails" ? [] : filter === "attention" && !lists.attention.length ? lists.all : lists[filter];
   const canSetPriority = atlas !== null && !atlasError && !savingPriority;
   async function star(p: Product, on: boolean) {
@@ -392,12 +401,32 @@ export default function ProductsView({ active }: { active: boolean }) {
     if (!canSetPriority || !target) return;
     setSavingPriority(true);
     setFocusError("");
-    try { await savePriority("local", target.links.map(repo => repo.id), [target.option], on ? "focus" : null, !on); }
+    try { await savePriority("local", target.links.map(repo => repo.id), [target.option], on ? "focus" : null, on ? undefined : "focus"); }
     catch (error) { setFocusError((error as Error).message); }
     finally { setSavingPriority(false); }
   }
 
-  if (!data) {
+  /** Stop a product, or bring it back. A repository another product uses keeps its own status. */
+  async function discontinue(p: Product, stop: boolean) {
+    const apps = productPriorityOptions(report?.products ?? [], report?.portfolio ?? noPlans);
+    const app = apps.find(app => app.productIds.includes(p.id));
+    if (!canSetPriority || !app) return;
+    const target = { id: app.id, repos: ownRepos(app, apps) };
+    const ids = target.repos.flatMap(repo => logos.get(repo)?.id ?? []);
+    // What Undo puts back: every project's own status, and the ones that were already off the map.
+    const was = atlas?.productAttention?.[app.id] ?? null;
+    const projects = (atlas?.repos ?? []).flatMap(repo => repo.members ?? [repo]).filter(repo => ids.includes(repo.id));
+    setSavingPriority(true); setFocusError(""); setStopNotice(null);
+    try {
+      await savePriority("local", ids, [target], stop ? "discontinued" : null, stop ? undefined : "discontinued");
+      setOpen(null);
+      setStopNotice({ text: stop ? `${p.name} is discontinued. It left your lists and totals.` : `${p.name} is back in your products.`,
+        undo: stop ? () => void restorePriority("local", target, was, projects).then(() => setStopNotice(null), error => setFocusError((error as Error).message)) : undefined });
+    } catch (error) { setFocusError((error as Error).message); }
+    finally { setSavingPriority(false); }
+  }
+
+  if (!data || !report) {
     return <div className="pr">
       <header className="pr-head"><h2>Products</h2></header>
       {error ? <p className="pr-error"><AlertTriangle size={16} />{error}</p> : <div className="pr-loading"><RefreshCw size={18} className="is-spinning" />Reading GitHub, Vercel and Google Analytics…</div>}
@@ -424,7 +453,10 @@ export default function ProductsView({ active }: { active: boolean }) {
 
     {tours?.error && <p className="pr-error" role="status"><AlertTriangle size={16} />App tours are not available. {tours.error}</p>}
     {focusError && <p className="pr-error" role="status"><AlertTriangle size={16} />{focusError}</p>}
-    {atlasError && ["all", "quiet", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
+    {stopNotice && <p className="pr-notice" role="status"><Archive size={16} aria-hidden="true" /><span>{stopNotice.text}</span>
+      {stopNotice.undo && <button type="button" onClick={stopNotice.undo}>Undo</button>}
+      <button type="button" aria-label="Dismiss message" onClick={() => setStopNotice(null)}><X size={15} /></button></p>}
+    {atlasError && ["all", "quiet", "discontinued", "attention", "focus"].includes(filter) && <p className="pr-error" role="status"><AlertTriangle size={16} />{atlasError}</p>}
 
     {(!hideConnect && (filter !== "distribution" && filter !== "plan" && filter !== "people" && filter !== "emails" || setupAnalytics)) && <div ref={connectRef}>
       <ConnectAnalytics state={a} open={setupAnalytics} result={analyticsResult} distribution={filter === "distribution"}
@@ -453,15 +485,18 @@ export default function ProductsView({ active }: { active: boolean }) {
     </section>}
 
     </>}
-    {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={data} onClose={() => setPickingPriorities(false)} />}
+    {pickingPriorities && <ProjectPriorityPicker initialScope="products" products={report} onClose={() => setPickingPriorities(false)} />}
     {filter === "plan" ? <PortfolioPlan data={data} drill={drill} atlas={atlas} atlasError={atlasError} onPriorities={() => setPickingPriorities(true)} />
       : filter === "people" ? <RealPeople />
       : filter === "emails" ? <EmailsView products={data.products} />
       : filter === "distribution" ? <ProductDistributionView data={data} priorities={logos} productAttention={productAttention} onAnalytics={openAnalytics} /> : filter === "focus" ? <ProductFocus products={lists.focus} logos={logos} atlas={atlas} focus={focus} change={changeFocus} drill={drill} onShowAll={() => showProductsPage("all")} onUnfocus={canSetPriority ? p => void star(p, false) : undefined} />
+      : filter === "discontinued" && !lists.discontinued.length ? <div className="pf-empty"><Archive size={24} aria-hidden="true" /><b>{atlas ? "Nothing discontinued" : "Reading the World map…"}</b>
+        <p>Open a product and choose Mark as discontinued when you stop working on it.</p></div>
       : <ProductIslandGrid products={shown} atlas={atlas} gridClass="pr-grid" renderCard={p => {
           const starred = targets.get(p.id)?.allFocused ?? false;
           return <ProductCard key={p.id} product={p} drill={drill} logos={logos} tour={tourLink(own(data.portfolio.tours, p.id), !!tours?.listening)} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}
-            starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined} />;
+            starred={starred} onStar={canSetPriority ? () => void star(p, !starred) : undefined}
+            discontinued={stopped.has(p.id)} onDiscontinue={canSetPriority ? () => void discontinue(p, !stopped.has(p.id)) : undefined} />;
         }} />}
   </div>;
 }
