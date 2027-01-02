@@ -169,8 +169,10 @@
 .connected-workspace .sl-threshold button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--hangar-primary)}
 /* The map keeps its view clear: lenses along the top, counts in the header, tools as icons. */
 .cw-topbar-count{font-size:12px;color:var(--cw-muted);white-space:nowrap;margin-left:-6px}
-/* Beside the buttons the machines come first: the count is in the list too, and connecting keeps its plus. */
-@media(min-width:1101px) and (max-width:1560px){.cw-topbar-count,.cw-topbar .cw-connect span{display:none}.connected-workspace .cw-topbar .cw-connect{width:34px;padding:0;justify-content:center;flex-shrink:0}}
+/* Beside the buttons the machines come first: each keeps its light and name, connecting keeps its plus, and the buttons
+   move to a second line before a machine is cut off. The count is in the list too. */
+@media(min-width:1101px) and (max-width:1560px){.cw-topbar-count,.cw-topbar .cw-connect span,.cw-topbar .cw-machine small,.cw-topbar .cw-machine>svg{display:none}
+  .cw-topbar{flex-wrap:wrap;row-gap:8px}.cw-topbar .cw-machine-rail{flex:1 0 auto;max-width:100%}.connected-workspace .cw-topbar .cw-connect{width:34px;padding:0;justify-content:center;flex-shrink:0}}
 .cw-lenses{top:14px;left:14px}
 .cw-world-tools{top:14px;right:14px}
 @media(max-width:700px){.cw-lenses{top:58px}}

@@ -3,6 +3,9 @@
   border:1px solid var(--cw-line,var(--border));border-radius:calc(var(--pe-size) * .28);background:var(--cw-panel,var(--card));color:var(--cw-accent,var(--primary));
   font-size:calc(var(--pe-size) * .31);font-weight:650;line-height:1;letter-spacing:.02em}
 .project-emblem img{width:100%;height:100%;object-fit:contain}
+/* A see-through logo in one dark or one light color gets a tile it shows up on, in both themes. */
+.project-emblem.is-ink{background:#f4f4f5}.project-emblem.is-chalk{background:#26272c}
+.project-emblem:is(.is-ink,.is-chalk) img{width:82%;height:82%}
 .project-badge{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;color:inherit;vertical-align:middle}
 .project-badge.is-xs{gap:5px}.project-badge.is-md{gap:10px}
 .project-badge .pb-text{display:flex;flex-direction:column;min-width:0}

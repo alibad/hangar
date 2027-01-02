@@ -1,6 +1,8 @@
 /* The World page's project list (explore-panel.tsx). The rows are the same beside the map and over the whole window;
    the list's own width decides how much each row says, so nothing stretches and nothing is squeezed. */
-.cw-explore{--ex-hover:color-mix(in oklab,var(--cw-ink) 4%,transparent);container:explore/inline-size;padding:0}
+.cw-explore{--ex-hover:color-mix(in oklab,var(--cw-ink) 4%,transparent);container:explore/inline-size}
+/* Both names: the workspace's own padding for .cw-inspector must lose whichever stylesheet loads last. */
+.cw-inspector.cw-explore{padding:0}
 .ex-head{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:10px;padding:14px 12px 10px 18px;background:var(--color-gray-950)}
 .ex-title{flex:1;min-width:0}
 .cw-inspector .ex-title h2{margin:0;font-size:18px;font-weight:620;letter-spacing:-.025em;line-height:1.25}

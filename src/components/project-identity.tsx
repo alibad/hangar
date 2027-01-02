@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { logoTone } from "@/lib/logo-tone";
 import "./project-identity.css";
 
 /** One way to show a project wherever Hangar mentions it: its logo, its name and, where there is room, one line on what
@@ -37,13 +38,31 @@ export const useProject = (id?: string | null) => useContext(ProjectDirectory).p
 export const useRepoLabel = () => { const { projects } = useContext(ProjectDirectory); return (id: string, name: string) => projects.get(id)?.repoLabel ?? name; };
 export const useOpenProject = () => useContext(ProjectDirectory).open;
 
+type Tone = "ink" | "chalk" | "";
+const tones = new Map<string, Tone>();
+/** Whether a logo has no background of its own and is nearly all dark (ink) or nearly all light (chalk). */
+function toneOf(img: HTMLImageElement): Tone {
+  const known = tones.get(img.src);
+  if (known !== undefined) return known;
+  let tone: Tone = "";
+  try {
+    const canvas = document.createElement("canvas"), size = canvas.width = canvas.height = 24;
+    const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+    paint.drawImage(img, 0, 0, size, size);
+    tone = logoTone(paint.getImageData(0, 0, size, size).data);
+  } catch { /* A picture from another site can't be read: it keeps the plain tile. */ }
+  tones.set(img.src, tone);
+  return tone;
+}
+
 /** The project's own logo when it has one, otherwise its first letters on a tile. */
 export function ProjectEmblem({ id, name, logo, size = 32 }: { id?: string | null; name: string; logo?: string; size?: number }) {
   const known = useProject(id);
   const source = logo ?? known?.logo ?? "";
   const [failed, setFailed] = useState("");
-  return <span className="project-emblem" style={{ "--pe-size": `${size}px` } as CSSProperties} aria-hidden="true">
-    {source && failed !== source ? <img src={source} alt="" loading="lazy" width={size} height={size} onError={() => setFailed(source)} /> : (known?.name || name).slice(0, 2).toUpperCase()}
+  const [tone, setTone] = useState<{ source: string; tone: Tone }>({ source: "", tone: "" });
+  return <span className={`project-emblem ${source && failed !== source && tone.source === source && tone.tone ? `is-${tone.tone}` : ""}`} style={{ "--pe-size": `${size}px` } as CSSProperties} aria-hidden="true">
+    {source && failed !== source ? <img src={source} alt="" loading="lazy" width={size} height={size} onLoad={e => { const next = toneOf(e.currentTarget); if (next || tone.tone) setTone({ source, tone: next }); }} onError={() => setFailed(source)} /> : (known?.name || name).slice(0, 2).toUpperCase()}
   </span>;
 }
 
