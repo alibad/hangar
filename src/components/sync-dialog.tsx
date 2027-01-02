@@ -13,6 +13,12 @@ const POLL = 900;
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const keyOf = (row: { repo: string; where: string }) => `${row.repo}|${row.where}`;
 
+/** The folder, when its name isn't simply the repository's: you should see which copy a sync would change. */
+const named = (row: { folder: string; name: string }) => {
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, ""), folder = row.folder.split("/").pop() ?? "";
+  return plain(folder) === plain(row.name) ? "" : folder;
+};
+
 /**
  * Pull all and push all. It asks GitHub about every project first and shows what each one would get or send; nothing is
  * pulled or pushed until you press the button, and what couldn't be done comes back first, with the reason.
@@ -91,7 +97,7 @@ export default function SyncDialog({ machine, machineName, repos, only, onClose,
 
   const project = (row: SyncFound | SyncResult, children: ReactNode, side?: ReactNode) => <>
     <ProjectEmblem id={row.repo} name={row.name} size={28} />
-    <span className="sd-what"><b>{name(row)}{row.role !== "canonical" && row.role !== "orphan" && <small>{row.folder.split("/").pop()}</small>}</b>{children}</span>{side}</>;
+    <span className="sd-what"><b>{name(row)}{named(row) && <small title={row.folder}>{named(row)}</small>}</b>{children}</span>{side}</>;
   const commits = (subjects: string[] = [], total = 0) => <small title={subjects.join("\n")}>{subjects[0] || ""}{total > 1 && subjects[0] ? `, and ${total - 1} more` : ""}</small>;
   const group = (id: "pull" | "push", rows: SyncFound[], title: string, note: string) => rows.length > 0 && <section className={`sd-group is-${id}`} aria-label={title}>
     <header>{id === "pull" ? <ArrowDown size={16} aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}<h3>{title}<small>{rows.length}</small></h3><p>{note}</p>

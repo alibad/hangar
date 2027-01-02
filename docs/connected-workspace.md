@@ -371,6 +371,10 @@ what would happen before anything does:
   uncommitted files touch what GitHub changed, a coding job is running there, or GitHub
   refused.
 - Uncommitted files are counted with a link to them. Sync never commits for you.
+- With several clones of one repository, Hangar works in the one whose folder has the
+  repository's name, and then the one kept where most of your others are. A clone made for
+  a check or a deploy is never pulled. A folder with another name shows it beside the
+  project, so you can see which one a sync would change.
 - Folders with no GitHub repository or tracked branch are listed at the end.
 
 A pull only fast-forwards and never touches uncommitted files. A push sends the commits

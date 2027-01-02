@@ -17,7 +17,7 @@ PLACES = [
     "public/android-chrome-512x512.png", "public/android-chrome-192x192.png", "public/apple-touch-icon.png",
     "public/favicon.svg", "public/favicon.png", "assets/icon.png", "assets/images/icon.png", "assets/logo.png",
     "assets/icon/icon.png", "web/icons/Icon-512.png", "web/icons/Icon-192.png", "web/favicon.png",
-    "logo.svg", "logo.png", "icon.svg", "icon.png", "docs/logo.svg", "docs/logo.png", ".github/logo.svg", ".github/logo.png",
+    "public/images/logo.svg", "public/images/logo.png", "logo.svg", "logo.png", "icon.svg", "icon.png", "docs/logo.svg", "docs/logo.png", ".github/logo.svg", ".github/logo.png",
     "app/favicon.ico", "src/app/favicon.ico", "public/favicon.ico", "favicon.ico",
 ]
 
@@ -62,10 +62,15 @@ def _xcode_icon(d):
     return best
 
 
+def _workspace_apps(root):
+    """The apps of a repo that keeps them under apps/, the website first: its logo is the one people know."""
+    return sorted(_dirs(root / "apps") + [p for p in (root / "apps" / "web",) if p.is_dir()], key=lambda p: (p.name not in ("web", "www", "site"), p.name))[:12]
+
+
 def find(folder, app_dirs=()):
     """{"path": relative path, "hash": short content hash} for the repo's logo, or None."""
     root = Path(folder)
-    for d in [root / a for a in app_dirs if a] + [root]:
+    for d in [root / a for a in app_dirs if a] + [root] + _workspace_apps(root):
         candidates = [_expo_icon(d)] + [d / rel for rel in PLACES] + [_xcode_icon(d)]
         for p in candidates:
             if p is not None and _ok(p):

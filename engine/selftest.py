@@ -63,6 +63,44 @@ class EngineModules(unittest.TestCase):
         self.assertEqual(list(roots), ["CODE"])
 
 
+class MainFolder(unittest.TestCase):
+    def pick(self, *rels, slug="robin/shop-web", others=(), **cfg):
+        """The folder Hangar calls the main one, among clones of one repository. `others` are clones of other repositories."""
+        from hangar_engine import local
+        def site(rel, slug):
+            owner, name = slug.split("/")
+            return {"root": "CODE", "rel": rel, "layout": "clone", "remote": {"host": "github.com", "owner": owner, "name": name, "slug": slug}}
+        mine = [site(rel, slug) for rel in rels]
+        local.classify(mine + [site(rel, f"robin/{rel.rpartition('/')[2]}") for rel in others], {"robin"}, {"canonical": ["CODE"], "roots": {"CODE": "/home/robin/Code"}, **cfg})
+        main = [s["rel"] for s in mine if s["role"] == "canonical"]
+        self.assertEqual(len(main), 1)
+        return main[0]
+
+    def test_a_copy_made_for_a_check_never_replaces_the_real_folder(self):
+        self.assertEqual(self.pick("sw-check", "GitHub/shop-web"), "GitHub/shop-web")
+        self.assertEqual(self.pick("shop-web-live", "GitHub/work/Shop_Web"), "GitHub/work/Shop_Web")
+
+    def test_two_folders_with_the_same_name_go_by_where_the_others_are(self):
+        self.assertEqual(self.pick("tmp/shop-web", "GitHub/shop-web", others=("GitHub/garden", "GitHub/recipes")), "GitHub/shop-web")
+
+    def test_other_names_releases_and_places_keep_their_order(self):
+        self.assertEqual(self.pick("old/storefront", "storefront"), "storefront")
+        self.assertEqual(self.pick("releases/shop-web", "shop", release=["releases"]), "shop")
+        self.assertEqual(self.pick(""), "")
+
+
+class MonorepoLogo(unittest.TestCase):
+    def test_a_logo_under_apps_is_found_and_the_website_comes_first(self):
+        from hangar_engine import logos
+        with tempfile.TemporaryDirectory() as root:
+            for app in ("admin", "web"):
+                (Path(root) / "apps" / app / "public").mkdir(parents=True)
+                (Path(root) / "apps" / app / "public" / "logo.svg").write_text(f"<svg id='{app}'/>")
+            self.assertEqual(logos.find(root)["path"], "apps/web/public/logo.svg")
+            (Path(root) / "logo.svg").write_text("<svg id='top'/>")
+            self.assertEqual(logos.find(root)["path"], "logo.svg")
+
+
 class UsagePlaces(unittest.TestCase):
     def test_a_working_folder_counts_toward_its_project_and_a_folder_of_projects_stays_a_folder(self):
         # AI usage records the folder a task ran in. Folders inside a project, and copies kept beside it, count toward

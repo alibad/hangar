@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -351,10 +352,16 @@ def classify(sites, owners, cfg):
         else:
             s["role"] = "clone"
             by_slug.setdefault(remote["slug"], []).append(s)
+    # Extra clones made for a check or a deploy sit beside the real one, often higher up ("site-check" next to
+    # "GitHub/site"). The real one is the folder named after the repository, kept where most of the others are.
+    plain = lambda text: re.sub(r"[^a-z0-9]", "", text.lower())  # noqa: E731
+    parent = lambda s: (s["root"], s["rel"].rpartition("/")[0])  # noqa: E731
+    neighbours = Counter(parent(s) for group in by_slug.values() for s in group)
     for group in by_slug.values():
         def rank(s):
-            return (s["root"] not in canonical_roots, any(r in s["rel"].lower() for r in release), s["rel"].count("/"),
-                    len(s["rel"]))
+            folder = s["rel"].rpartition("/")[2] or Path(cfg.get("roots", {}).get(s["root"], "")).name
+            return (s["root"] not in canonical_roots, any(r in s["rel"].lower() for r in release),
+                    plain(folder) != plain(s["remote"]["name"]), -neighbours[parent(s)], s["rel"].count("/"), len(s["rel"]))
         group.sort(key=rank)
         group[0]["role"] = "canonical"
         for s in group[1:]:
@@ -381,7 +388,6 @@ def scan(cfg, owners, progress=None, heads=None, previous=None):
     inferred = None
     if not owners:
         # No GitHub sign-in: the owner behind most of this machine's remotes is almost certainly the person.
-        from collections import Counter
         seen = Counter(r["owner"].lower() for s in sites for r in map(parse_remote, s["_remotes"].values()) if r and "owner" in r)
         if seen:
             top, n = seen.most_common(1)[0]

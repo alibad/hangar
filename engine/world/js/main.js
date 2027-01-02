@@ -979,7 +979,8 @@ function start(doc, local, quality) {
       const h = Math.max(22, size?.height || 25) + 6;
       const inView = point.z >= -1 && point.z <= 1 && x >= w / 2 && x <= width - w / 2
         && y >= h / 2 + toolbar && y <= height - h / 2 - 12;
-      if (!force && (!inView || occupied.some(r => Math.abs(x - r.x) * 2 < w + r.w && Math.abs(y - r.y) * 2 < h + r.h))) {
+      // The selected name may cover other labels, never the buttons over the map.
+      if (force ? y < h / 2 + toolbar : (!inView || occupied.some(r => Math.abs(x - r.x) * 2 < w + r.w && Math.abs(y - r.y) * 2 < h + r.h))) {
         object.visible = false;
         return false;
       }
